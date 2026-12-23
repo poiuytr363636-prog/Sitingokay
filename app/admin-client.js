@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, KeyRound, LayoutDashboard, LogOut, MessageSquare, Orbit, UserCog, Users, UsersRound } from 'lucide-react';
+import { Eye, EyeOff, Globe, KeyRound, LayoutDashboard, LogOut, MessageSquare, Orbit, UserCog, Users, UsersRound } from 'lucide-react';
 import Snow from './views/snow';
+import WorldMap from './views/map';
 import Helpers from './views/helpers';
 import Groups from './views/groups';
 import Keys from './views/keys';
@@ -17,6 +18,7 @@ const sections = [
   { id: 'messages', label: 'Сообщения', icon: MessageSquare, view: Messages },
   { id: 'groups', label: 'Группы', icon: UsersRound, view: Groups, owner: true },
   { id: 'players', label: 'Игроки', icon: Users, view: Players },
+  { id: 'map', label: 'Карта', icon: Globe, view: WorldMap },
   { id: 'keys', label: 'Ключи', icon: KeyRound, view: Keys },
   { id: 'helpers', label: 'Помощники', icon: UserCog, view: Helpers, owner: true },
 ];
