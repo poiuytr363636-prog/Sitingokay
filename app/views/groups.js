@@ -6,7 +6,7 @@ import { Avatar, Empty, Heading, Notice, request, useResource } from './shared';
 
 export default function Groups() {
   const [failure, setFailure] = useState('');
-  const { data, error, reload } = useResource('/api/admin/groups', 20000);
+  const { data, error, reload } = useResource('/api/admin/groups', 10000);
 
   async function remove(question, body) {
     if (!window.confirm(question)) return;

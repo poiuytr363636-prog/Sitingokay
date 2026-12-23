@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { RefreshCw, UserCog } from 'lucide-react';
 import { Avatar, CopyButton, Empty, Heading, Notice, request, useResource } from './shared';
 
-export default function Helpers({ onHelpers }) {
+export default function Helpers({ onHelpers, onView }) {
   const [name, setName] = useState('');
   const [issued, setIssued] = useState(null);
   const [failure, setFailure] = useState('');
-  const { data, error, reload } = useResource('/api/admin/helpers');
+  const { data, error, reload } = useResource('/api/admin/helpers', 15000);
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
 
   async function run(body, question) {
@@ -46,8 +46,10 @@ export default function Helpers({ onHelpers }) {
         <div className="row-main">
           <strong>{helper.name}</strong>
           <span className="muted">{origin}/api/{helper.id}</span>
+          <span className="muted">Онлайн {helper.online} · игроков {helper.players} · сообщений {helper.messages} · ключей {helper.keys}</span>
         </div>
         <div className="row-actions">
+          <button className="button compact" onClick={() => onView(helper.id)}>Открыть чат</button>
           <CopyButton value={`loadstring(game:HttpGet("${origin}/api/${helper.id}"))()`} label="Копировать строку" />
           <button className="button compact" onClick={() => run({ action: 'renew', id: helper.id }, 'Выдать новый ключ? Старый перестанет работать.')}>Новый ключ</button>
           <button className="button danger compact" onClick={() => run({ action: 'delete', id: helper.id }, `Удалить помощника ${helper.name}? Его чат сразу перестанет работать.`)}>Удалить</button>

@@ -75,7 +75,7 @@ export default function Keys() {
   const [filter, setFilter] = useState('all');
   const [layout, setLayout] = useState('grid');
   const search = useRef(null);
-  const { data, error, reload } = useResource('/api/admin/keys');
+  const { data, error, reload } = useResource('/api/admin/keys', 15000);
 
   useEffect(() => {
     const focus = (event) => {

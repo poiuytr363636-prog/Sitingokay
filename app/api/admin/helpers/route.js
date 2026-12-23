@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { guard } from '../../../../lib/admin';
 import { createHelper, deleteHelper, listHelpers, renewHelper } from '../../../../lib/helpers';
-import { clean } from '../../../../lib/chat/users';
+import { clean, onlineUids } from '../../../../lib/chat/users';
+import { redis } from '../../../../lib/security';
+import { runIn } from '../../../../lib/space';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +13,10 @@ function respond(body, status = 200) {
 
 export const GET = guard(async () => {
   const helpers = await listHelpers();
-  return respond({ helpers: helpers.map(({ id, name, created }) => ({ id, name, created })) });
+  return respond({ helpers: await Promise.all(helpers.map(async ({ id, name, created }) => {
+    const [[players, messages, keys], online] = await runIn(id, () => Promise.all([redis([['HLEN', 'orbit:users'], ['ZCARD', 'orbit:messages'], ['SCARD', 'orbit:keyholders']]), onlineUids()]));
+    return { id, name, created, players, messages, keys, online: online.length };
+  })) });
 }, { owner: true });
 
 export const POST = guard(async (request) => {

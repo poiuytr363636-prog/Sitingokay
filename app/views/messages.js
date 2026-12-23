@@ -13,16 +13,19 @@ function room_icon(room) {
   return Hash;
 }
 
-export default function Messages() {
+export default function Messages({ helper }) {
   const [room, setRoom] = useState('global');
   const [query, setQuery] = useState('');
   const [text, setText] = useState('');
   const [failure, setFailure] = useState('');
   const [player, setPlayer] = useState(null);
-  const rooms = useResource('/api/admin/rooms');
-  const feed = useResource(`/api/admin/messages?room=${encodeURIComponent(room)}`, 8000);
+  const [limit, setLimit] = useState(300);
+  const rooms = useResource('/api/admin/rooms', 20000);
+  const feed = useResource(`/api/admin/messages?room=${encodeURIComponent(room)}&limit=${limit}`, 8000);
+  const loaded = useRef([]);
   const list = useRef(null);
-  const messages = feed.data?.messages || [];
+  if (feed.data) loaded.current = feed.data.messages;
+  const messages = feed.data?.messages || loaded.current.filter((message) => message.room === room);
   const needle = query.trim().toLowerCase();
   const visible = needle ? messages.filter((message) => `${message.display} ${message.name} ${message.uid} ${message.text}`.toLowerCase().includes(needle)) : messages;
   const newest = messages.at(-1)?.id;
@@ -55,7 +58,7 @@ export default function Messages() {
   }
 
   return <>
-    <Heading icon={MessageCircle} title="Сообщения" hint="Каналы, личные переписки и группы">
+    <Heading icon={MessageCircle} title="Сообщения" hint={helper ? 'Общие каналы вашего чата' : 'Каналы, личные переписки и группы'}>
       <label className="search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя, ID или текст" aria-label="Поиск по сообщениям" /></label>
       <button className="button" onClick={() => { rooms.reload(); feed.reload(); }}><RefreshCw size={15} />Обновить</button>
     </Heading>
@@ -64,11 +67,12 @@ export default function Messages() {
       <nav className="rooms" aria-label="Комнаты">
         {(rooms.data?.rooms || []).map((item) => {
           const Icon = room_icon(item.room);
-          return <button key={item.room} className={item.room === room ? 'room active' : 'room'} onClick={() => setRoom(item.room)}><Icon size={15} /><span>{item.label}</span></button>;
+          return <button key={item.room} className={item.room === room ? 'room active' : 'room'} onClick={() => { setRoom(item.room); setLimit(300); }}><Icon size={15} /><span>{item.label}</span></button>;
         })}
       </nav>
       <div className="feed">
         <div className="feed-list" ref={list}>
+          {feed.data?.more && <button className="button compact older" onClick={() => setLimit(limit + 500)}>Показать более старые</button>}
           {!visible.length && <Empty icon={MessageCircle} text={!feed.data ? 'Загрузка…' : needle ? 'Ничего не найдено' : 'Сообщений пока нет'} />}
           {visible.map((message) => <article className="message" key={message.id}>
             <Avatar name={message.display} seed={message.uid} />

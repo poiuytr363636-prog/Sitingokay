@@ -88,6 +88,7 @@ function Panel({ session }) {
   useEffect(loadHelpers, [loadHelpers]);
 
   function view(id) {
+    if (id) setSection('overview');
     document.cookie = `orbit_space=${id}; path=/; SameSite=Strict; Secure${id ? '' : '; max-age=0'}`;
     setSpace(id);
   }
@@ -108,7 +109,7 @@ function Panel({ session }) {
       <nav>{allowed.map(({ id, label, icon: Icon }) => <button key={id} className={id === section ? 'nav active' : 'nav'} onClick={() => setSection(id)} aria-current={id === section ? 'page' : undefined}><Icon size={17} /><span>{label}</span></button>)}</nav>
       <button className="nav logout" onClick={logout}><LogOut size={17} /><span>Выйти</span></button>
     </header>
-    <main className="content"><div className="panel" key={`${section}-${space}`}><View helper={session.helper} onHelpers={loadHelpers} /></div></main>
+    <main className="content"><div className="panel" key={`${section}-${space}`}><View helper={session.helper} onHelpers={loadHelpers} onView={view} /></div></main>
   </div>;
 }
 

@@ -14,11 +14,13 @@ function validRoom(room) {
 }
 
 async function get(request, session) {
-  const room = new URL(request.url).searchParams.get('room');
+  const query = new URL(request.url).searchParams;
+  const room = query.get('room');
+  const limit = Math.min(5000, Math.max(1, Math.floor(Number(query.get('limit'))) || 300));
   if (!validRoom(room) || hidden(session, room)) return NextResponse.json({ error: 'Неверная комната.' }, { status: 400 });
   try {
-    const { messages } = await history(room, -1, 1000);
-    return NextResponse.json({ messages }, { headers: { 'Cache-Control': 'no-store' } });
+    const { messages } = await history(room, -1, limit);
+    return NextResponse.json({ messages, more: messages.length === limit && limit < 5000 }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Не удалось загрузить сообщения.' }, { status: 503 });
   }
