@@ -46,6 +46,11 @@ export function Notice({ text, tone = 'danger' }) {
   return <p className={`notice notice-${tone}`} role="status">{text}</p>;
 }
 
+export function CopyButton({ value, label }) {
+  const [copied, setCopied] = useState(false);
+  return <button type="button" className="chip" title="Скопировать" onClick={() => navigator.clipboard.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Скопировано' : label}</button>;
+}
+
 export function Avatar({ name, seed }) {
   return <span className="avatar" style={{ '--hue': (Number(seed) * 47) % 360 }}>{(name || '?').slice(0, 1).toUpperCase()}</span>;
 }

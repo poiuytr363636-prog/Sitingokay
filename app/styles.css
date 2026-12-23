@@ -230,3 +230,9 @@ kbd { padding: 0 7px; border: 1px solid var(--line); border-radius: 5px; font: 1
   .logout svg { display: block; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.chip { padding: 2px 9px; border: 1px solid var(--line); border-radius: 99px; background: var(--rail); font-size: 11.5px; font-weight: 600; }
+.chip:hover { border-color: var(--accent); }
+.row .chips { gap: 5px; margin-top: 4px; }
+select { font: inherit; color: var(--text); background: var(--rail); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; max-width: 150px; }
+.grow { flex: 1 1 220px; width: auto; }
+.snippet { margin: 10px 0 0; padding: 12px; border-radius: 8px; background: var(--rail); font: 12px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

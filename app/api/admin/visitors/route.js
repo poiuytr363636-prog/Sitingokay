@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
+import { guard } from '../../../../lib/admin';
 import { unseal } from '../../../../lib/chat/store';
 import { onlineUids } from '../../../../lib/chat/users';
-import { authenticated, ipKey, redis, retention } from '../../../../lib/security';
+import { ipKey, redis, retention } from '../../../../lib/security';
 
-export async function GET(request) {
-  if (!authenticated(request)) return NextResponse.json({ error: 'Нет доступа.' }, { status: 401 });
+async function get(request, session) {
   try {
     const now = Date.now();
     const [removed, ids] = await redis([['ZREMRANGEBYSCORE', 'orbit:visitors:index', '-inf', now - retention * 1000], ['ZREVRANGEBYSCORE', 'orbit:visitors:index', '+inf', now - retention * 1000, 'LIMIT', 0, 100]]);
@@ -20,3 +20,5 @@ export async function GET(request) {
     return NextResponse.json({ error: 'Не удалось загрузить журнал.' }, { status: 503 });
   }
 }
+
+export const GET = guard(get);

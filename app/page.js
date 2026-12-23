@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
-import { configured, validSession } from '../lib/security';
+import { adminSession } from '../lib/admin';
+import { configured } from '../lib/security';
 import Admin from './admin-client';
 
 export const dynamic = 'force-dynamic';
@@ -16,5 +17,5 @@ const requirements = {
 export default async function Page() {
   const store = await cookies();
   const missing = Object.entries(requirements).filter(([name, length]) => !(process.env[name]?.length >= length));
-  return <Admin ready={configured()} missing={missing} signed_in={validSession(store.get('orbit_admin')?.value)} />;
+  return <Admin ready={configured()} missing={missing} session={await adminSession(store.get('orbit_admin')?.value, store.get('orbit_space')?.value).catch(() => null)} />;
 }

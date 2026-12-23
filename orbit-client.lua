@@ -714,6 +714,14 @@ local function create_chat_gui(options)
         set_visible(visible)
     end
 
+    function api:IsVisible()
+        return self.is_open
+    end
+
+    function api:Toggle()
+        set_visible(not self.is_open)
+    end
+
     function api:Destroy()
         for _, conn in self.connections do
             pcall(function() conn:Disconnect() end)
@@ -737,6 +745,7 @@ if environment.orbit_chat then environment.orbit_chat:Destroy() end
 
 local chat = create_chat_gui({ Title = "Orbit" })
 environment.orbit_chat = chat
+if environment.OrbitHidden then chat:SetVisible(false) end
 
 local states = {}
 local names = {}

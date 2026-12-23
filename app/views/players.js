@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Ban, Gavel, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
 import Moderation, { remaining } from './moderation';
-import { Avatar, Empty, Heading, Notice, request, useResource } from './shared';
+import { Avatar, CopyButton, Empty, Heading, Notice, request, useResource } from './shared';
 
 export default function Players() {
   const [query, setQuery] = useState('');
@@ -52,6 +52,11 @@ export default function Players() {
           <div className="row-title"><strong>{visitor.name || 'Неизвестный'}</strong>{visitor.online && <span className="badge success">онлайн</span>}{visitor.banned && <span className="badge danger">заблокирован</span>}</div>
           <span>Roblox ID {visitor.playerId} · {visitor.country || 'страна неизвестна'} · IP {visitor.ip}</span>
           <span className="muted">{new Date(visitor.seenAt).toLocaleString('ru-RU')} · {visitor.device || 'устройство неизвестно'}</span>
+          <div className="chips">
+            <CopyButton value={String(visitor.playerId)} label="Копировать ID" />
+            <CopyButton value={visitor.ip} label="Копировать IP" />
+            {visitor.device && <CopyButton value={visitor.device} label="Копировать устройство" />}
+          </div>
         </div>
         <div className="row-actions">
           <button className="button primary" onClick={() => setPlayer({ uid: Number(visitor.playerId), name: visitor.name })}><Gavel size={15} />Бан / мут</button>

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
+import { guard } from '../../../../lib/admin';
 import { allRooms, directPeers, findGroup, public_rooms } from '../../../../lib/chat/rooms';
 import { findUsers } from '../../../../lib/chat/users';
-import { authenticated } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,12 +13,13 @@ async function label(room) {
   return `Группа: ${group?.name || room.slice(4)}`;
 }
 
-export async function GET(request) {
-  if (!authenticated(request)) return NextResponse.json({ error: 'Нет доступа.' }, { status: 401 });
+async function get(request, session) {
   try {
-    const rooms = await allRooms();
+    const rooms = (await allRooms()).filter((room) => !session.helper || Object.hasOwn(public_rooms, room));
     return NextResponse.json({ rooms: await Promise.all(rooms.map(async (room) => ({ room, label: await label(room) }))) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Не удалось загрузить комнаты.' }, { status: 503 });
   }
 }
+
+export const GET = guard(get);

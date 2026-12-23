@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
-import { authenticated, ipKey, redis, retention } from '../../../../lib/security';
+import { guard } from '../../../../lib/admin';
+import { ipKey, redis, retention } from '../../../../lib/security';
 
-export async function POST(request) {
-  if (!authenticated(request)) return NextResponse.json({ error: 'Нет доступа.' }, { status: 401 });
-  if (request.headers.get('origin') !== new URL(request.url).origin) return NextResponse.json({ error: 'Недопустимый источник.' }, { status: 403 });
+async function post(request, session) {
   try {
     const raw = await request.text();
     if (raw.length > 1024) return NextResponse.json({ error: 'Неверный запрос.' }, { status: 400 });
@@ -16,3 +15,5 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Не удалось изменить блокировку.' }, { status: 503 });
   }
 }
+
+export const POST = guard(post);
