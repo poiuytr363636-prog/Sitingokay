@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { allRooms, directPeers, findGroup } from '../../../../lib/chat/rooms';
+import { allRooms, directPeers, findGroup, public_rooms } from '../../../../lib/chat/rooms';
 import { findUsers } from '../../../../lib/chat/users';
 import { authenticated } from '../../../../lib/security';
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 async function label(room) {
   const peers = directPeers(room);
   if (peers) return `Личка: ${(await findUsers(peers)).map((user) => `${user.display} (@${user.name})`).join(' и ')}`;
-  if (room === 'global') return 'Общий чат';
+  if (Object.hasOwn(public_rooms, room)) return public_rooms[room];
   const group = await findGroup(room.slice(4));
   return `Группа: ${group?.name || room.slice(4)}`;
 }

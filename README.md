@@ -1,6 +1,6 @@
 # Sitingokay
 
-Чат для Roblox на интерфейсе Aether UI с собственным сервером и админкой на Next.js.
+Чат для Roblox с собственным интерфейсом, сервером и админкой на Next.js.
 
 ```lua
 loadstring(game:HttpGet("https://ваш-домен/orbit.lua"))()

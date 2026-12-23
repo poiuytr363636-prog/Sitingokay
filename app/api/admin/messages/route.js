@@ -6,7 +6,7 @@ import { authenticated, sameOrigin } from '../../../../lib/security';
 export const dynamic = 'force-dynamic';
 
 function validRoom(room) {
-  return typeof room === 'string' && /^(global|dm:\d{1,16}\|\d{1,16}|grp:[0-9a-f]{12})$/.test(room);
+  return typeof room === 'string' && /^(global|russian|english|dm:\d{1,16}\|\d{1,16}|grp:[0-9a-f]{12})$/.test(room);
 }
 
 export async function GET(request) {
