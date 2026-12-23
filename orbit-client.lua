@@ -226,10 +226,14 @@ local function create_chat_gui(options)
         TextXAlignment = Enum.TextXAlignment.Left,
     })
 
-    local channel_host = create("Frame", sidebar, {
+    local channel_host = create("ScrollingFrame", sidebar, {
         BackgroundTransparency = 1,
         Position = pixels(8, 84),
         Size = UDim2.new(1, -16, 1, -144),
+        CanvasSize = pixels(0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = palette.rail,
     })
     create("UIListLayout", channel_host, {
         Padding = UDim.new(0, 4),
@@ -532,41 +536,40 @@ local function create_chat_gui(options)
                 TextColor3 = active and palette.text or palette.text_muted,
             })
         end
-        header_hash.Text = "#"
+        header_hash.Text = info.prefix or "#"
         header_title.Text = info.name
         header_topic.Text = info.topic
-        input_box.PlaceholderText = "Message #" .. info.name
+        input_box.PlaceholderText = "Message " .. (info.prefix or "#") .. info.name
+        if api.on_room_changed then api.on_room_changed(channel_id) end
     end
 
-    for index, info in channels do
+    local function add_room(info, order)
+        if api.meta[info.id] then return end
         api.meta[info.id] = info
-        local btn = create("TextButton", channel_host, {
+        local selected = info.id == api.active_channel
+        local button = create("TextButton", channel_host, {
             BackgroundColor3 = palette.active,
-            BackgroundTransparency = index == 1 and 0 or 1,
-            LayoutOrder = index,
-            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundTransparency = selected and 0 or 1,
+            LayoutOrder = order,
+            Size = UDim2.new(1, -4, 0, 34),
             FontFace = fonts.medium,
-            Text = "  #  " .. info.label,
-            TextColor3 = index == 1 and palette.text or palette.text_muted,
+            Text = "  " .. (info.prefix or "#") .. "  " .. info.label,
+            TextColor3 = selected and palette.text or palette.text_muted,
             TextSize = 12,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd,
         })
-        round(btn, 6)
-        btn.MouseEnter:Connect(function()
-            if api.active_channel ~= info.id then
-                btn.BackgroundTransparency = 0.55
-            end
+        round(button, 6)
+        button.MouseEnter:Connect(function()
+            if api.active_channel ~= info.id then button.BackgroundTransparency = 0.55 end
         end)
-        btn.MouseLeave:Connect(function()
-            if api.active_channel ~= info.id then
-                btn.BackgroundTransparency = 1
-            end
+        button.MouseLeave:Connect(function()
+            if api.active_channel ~= info.id then button.BackgroundTransparency = 1 end
         end)
-        btn.Activated:Connect(function()
+        button.Activated:Connect(function()
             set_channel(info.id)
         end)
-        api.buttons[info.id] = btn
+        api.buttons[info.id] = button
 
         local scroll = create("ScrollingFrame", feed_host, {
             BackgroundTransparency = 1,
@@ -574,7 +577,7 @@ local function create_chat_gui(options)
             CanvasSize = pixels(0, 0),
             ScrollBarThickness = 4,
             ScrollBarImageColor3 = palette.rail,
-            Visible = index == 1,
+            Visible = selected,
         })
         local layout = create("UIListLayout", scroll, {
             Padding = UDim.new(0, 2),
@@ -588,10 +591,23 @@ local function create_chat_gui(options)
             scroll.CanvasSize = pixels(0, layout.AbsoluteContentSize.Y + 16)
         end)
         api.feeds[info.id] = { scroll = scroll, layout = layout }
+    end
 
+    local function remove_room(channel_id)
+        if not api.meta[channel_id] then return end
+        if api.active_channel == channel_id then set_channel(channels[1].id) end
+        api.buttons[channel_id]:Destroy()
+        api.feeds[channel_id].scroll:Destroy()
+        api.buttons[channel_id] = nil
+        api.feeds[channel_id] = nil
+        api.meta[channel_id] = nil
+    end
+
+    for index, info in channels do
+        add_room(info, index)
         push_message(info.id, {
             author = "System",
-            text = "Добро пожаловать в #" .. info.name .. ". Администратор видит все сообщения, сервер хранит до 1000 сообщений и 10 фото. Ссылка https на картинку отправится как фото.",
+            text = "Добро пожаловать в #" .. info.name .. ". Администратор видит все сообщения, включая личные и групповые. Имя, IP, страна и устройство хранятся 3 дня. Ссылка https на картинку отправится как фото.",
             color = palette.green,
         })
     end
@@ -644,6 +660,18 @@ local function create_chat_gui(options)
         end
     end
 
+    api.content = content
+    api.sidebar_list = channel_host
+    api.header = header
+
+    function api:AddRoom(info, order)
+        add_room(info, order)
+    end
+
+    function api:RemoveRoom(channel_id)
+        remove_room(channel_id)
+    end
+
     function api:PushMessage(channel_id, msg)
         return push_message(channel_id, msg)
     end
@@ -680,11 +708,24 @@ local request_function = (syn and syn.request) or http_request or request
 local asset_function = getcustomasset or getsynasset
 local environment = getgenv and getgenv() or _G
 local user_id = tostring(local_player.UserId)
+local own_uid = local_player.UserId
 
 if environment.orbit_chat then environment.orbit_chat:Destroy() end
 
 local chat = create_chat_gui({ Title = "Orbit" })
 environment.orbit_chat = chat
+
+local states = {}
+local names = {}
+local groups = {}
+local friends = {}
+local online_users = {}
+local incoming_requests = {}
+local needs_key = false
+local recovery_requested = false
+local panel_mode = nil
+local poll_count = 0
+local group_version = 0
 
 local function notify(channel_id, text, color)
     chat:PushMessage(channel_id, { author = "System", text = text, color = color or palette.amber })
@@ -729,6 +770,53 @@ local function call(path, query, body)
     return decode(response.Body), response
 end
 
+local key_screen = create("Frame", chat.main, {
+    BackgroundColor3 = palette.panel,
+    Size = UDim2.fromScale(1, 1),
+    Visible = false,
+    Active = true,
+    ZIndex = 20,
+})
+
+local function key_element(class_name, position_y, height, props)
+    props.AnchorPoint = Vector2.new(0.5, 0.5)
+    props.Position = UDim2.new(0.5, 0, 0.5, position_y)
+    props.Size = UDim2.new(0.7, 0, 0, height)
+    props.ZIndex = 21
+    local element = create(class_name, key_screen, props)
+    round(element, 8)
+    return element
+end
+
+key_element("TextLabel", -90, 56, { BackgroundTransparency = 1, FontFace = fonts.bold, Text = "Введите ключ из Discord\nРоль подписчика → кнопка Chat Key у бота", TextColor3 = palette.text, TextSize = 14, TextWrapped = true })
+local key_box = key_element("TextBox", -30, 42, { BackgroundColor3 = palette.input, Text = "", PlaceholderText = "orbit-…", PlaceholderColor3 = palette.text_muted, TextColor3 = palette.text, TextSize = 13, ClearTextOnFocus = false, ClipsDescendants = true })
+local key_button = key_element("TextButton", 24, 38, { BackgroundColor3 = palette.blurple, FontFace = fonts.bold, Text = "Активировать", TextColor3 = palette.text, TextSize = 13 })
+local key_status = key_element("TextLabel", 70, 36, { BackgroundTransparency = 1, Text = "", TextColor3 = palette.amber, TextSize = 12, TextWrapped = true })
+
+local key_close = create("TextButton", key_screen, {
+    BackgroundColor3 = palette.user_bar,
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -12, 0, 10),
+    Size = pixels(28, 28),
+    FontFace = fonts.bold,
+    Text = "×",
+    TextColor3 = palette.text_dim,
+    TextSize = 16,
+    ZIndex = 21,
+})
+round(key_close, 7)
+key_close.Activated:Connect(function()
+    chat:SetVisible(false)
+end)
+
+local function show_key_screen(message)
+    store_token(nil)
+    needs_key = true
+    key_screen.Visible = true
+    key_status.Text = message or ""
+    chat:SetStatus("Нужен ключ", false)
+end
+
 local function register()
     local data = call("auth/register", nil, {})
     if data and data.token then
@@ -737,8 +825,6 @@ local function register()
     end
     return false, data
 end
-
-local recovery_requested = false
 
 local function request_recovery()
     if recovery_requested then return end
@@ -762,6 +848,7 @@ local function verify()
         notify(chat.active_channel, "Устройство подтверждено.", palette.green)
         return
     end
+    if data and data.auth == "expired" then recovery_requested = false end
     notify(chat.active_channel, data and data.error or "Сервер недоступен.", palette.red)
 end
 
@@ -778,13 +865,15 @@ local function load_image(image_id, picture)
     picture.Image = asset_function(path)
 end
 
-local states = {}
-for _, info in channels do
-    states[info.id] = { last = -1, rows = {}, busy = false }
+local function room_state(channel_id)
+    local state = states[channel_id]
+    if state then return state end
+    state = { last = -1, rows = {}, busy = false }
+    states[channel_id] = state
+    return state
 end
 
-local function apply_event(channel_id, event)
-    local state = states[channel_id]
+local function apply_event(channel_id, state, event)
     local entry = state.rows[event.target or event.id]
 
     if event.type == "delete" then
@@ -803,19 +892,69 @@ local function apply_event(channel_id, event)
 
     if event.type ~= "msg" or entry then return end
 
+    names[event.uid] = event.display
     entry = chat:PushMessage(channel_id, {
         author = event.display,
         text = event.text,
         time = os.date("%H:%M", math.floor(event.ts / 1000)),
-        color = tostring(event.uid) == user_id and palette.blurple or palette.active,
+        color = event.uid == own_uid and palette.blurple or palette.active,
         has_image = event.image ~= nil,
     })
+    if not entry then return end
     state.rows[event.id] = entry
     if entry.picture then task.spawn(load_image, event.image.id, entry.picture) end
 end
 
-local function refresh(channel_id)
-    local state = states[channel_id]
+local function direct_room(peer)
+    return string.format("dm:%d|%d", math.min(own_uid, peer), math.max(own_uid, peer))
+end
+
+local function ensure_room(channel_id, prefix, title, topic, order, unread)
+    chat:AddRoom({ id = channel_id, name = title, label = title, topic = topic, prefix = prefix }, order)
+    local suffix = unread > 0 and channel_id ~= chat.active_channel and "  (" .. unread .. ")" or ""
+    chat.buttons[channel_id].Text = "  " .. prefix .. "  " .. title .. suffix
+end
+
+local function open_direct(peer, display)
+    names[peer] = display
+    ensure_room(direct_room(peer), "@", display, "Личные сообщения", 200, 0)
+    chat:SetChannel(direct_room(peer))
+end
+
+local function apply_social(data, version)
+    for _, user in data.users or {} do
+        names[user.uid] = user.display
+    end
+    online_users = data.users or online_users
+    incoming_requests = data.fr and data.fr.incoming or incoming_requests
+
+    for _, peer in data.dms or {} do
+        names[peer.uid] = peer.display
+        ensure_room(direct_room(peer.uid), "@", peer.display, "Личные сообщения", 200, peer.unread)
+    end
+
+    if not data.groups or version ~= group_version then return end
+    local present = {}
+    for _, group in data.groups do
+        local channel_id = "grp:" .. group.id
+        present[channel_id] = true
+        groups[channel_id] = group
+        ensure_room(channel_id, "&", group.name, "Участников: " .. #group.members, 300, group.unread)
+    end
+    for channel_id in groups do
+        if not present[channel_id] then
+            groups[channel_id] = nil
+            states[channel_id] = nil
+            chat:RemoveRoom(channel_id)
+        end
+    end
+end
+
+local people_button = nil
+
+local function refresh(channel_id, full)
+    if needs_key then return end
+    local state = room_state(channel_id)
     if state.busy then return end
     state.busy = true
 
@@ -824,28 +963,318 @@ local function refresh(channel_id)
         if not registered then
             state.busy = false
             chat:SetStatus("Offline", false)
+            if failure and failure.auth == "key" then return show_key_screen() end
             if failure and failure.auth then request_recovery() end
             return
         end
     end
 
-    local data, response = call("poll", { room = channel_id, after = state.last, lite = 1 })
+    local version = group_version
+    local data, response = call("poll", { room = channel_id, after = state.last, lite = not full and 1 or nil, seen = 1 })
     state.busy = false
 
     if not data or not data.ok then
-        chat:SetStatus(response and response.StatusCode == 403 and "Banned" or "Offline", false)
+        if data and data.auth == "key" then return show_key_screen(data.error) end
         if data and data.auth then store_token(nil) end
+        if data and data.removed then
+            groups[channel_id] = nil
+            states[channel_id] = nil
+            return chat:RemoveRoom(channel_id)
+        end
+        chat:SetStatus(response and response.StatusCode == 403 and "Banned" or "Offline", false)
         return
     end
 
     chat:SetStatus(data.online .. " online", true)
+    if not chat.meta[channel_id] then return end
     for _, event in data.messages do
-        apply_event(channel_id, event)
+        apply_event(channel_id, state, event)
     end
     state.last = data.last
+    if not full then return end
+    apply_social(data, version)
+    people_button.Text = #incoming_requests > 0 and "Друзья (" .. #incoming_requests .. ")" or "Друзья"
 end
 
+local panel = create("Frame", chat.content, {
+    BackgroundColor3 = palette.panel,
+    Position = pixels(0, 49),
+    Size = UDim2.new(1, 0, 1, -49),
+    Visible = false,
+    Active = true,
+    ZIndex = 10,
+})
+local panel_list = create("ScrollingFrame", panel, {
+    BackgroundTransparency = 1,
+    Position = pixels(14, 8),
+    Size = UDim2.new(1, -28, 1, -16),
+    CanvasSize = pixels(0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollBarThickness = 4,
+    ZIndex = 10,
+})
+create("UIListLayout", panel_list, { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+
+local row_order = 0
+
+local function panel_row(title, color)
+    row_order += 1
+    local row = create("Frame", panel_list, { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 30), LayoutOrder = row_order, ZIndex = 10 })
+    create("TextLabel", row, {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, -200, 1, 0),
+        FontFace = fonts.medium,
+        Text = title,
+        TextColor3 = color or palette.text,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 11,
+    })
+    local actions = create("Frame", row, { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 10 })
+    create("UIListLayout", actions, { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+    return actions
+end
+
+local function action_button(parent, title, color, handler)
+    local button = create("TextButton", parent, { BackgroundColor3 = color, Size = pixels(92, 28), FontFace = fonts.bold, Text = title, TextColor3 = palette.text, TextSize = 11, ZIndex = 12 })
+    round(button, 6)
+    button.Activated:Connect(function()
+        handler(button)
+    end)
+    return button
+end
+
+local function clear_panel()
+    row_order = 0
+    for _, child in panel_list:GetChildren() do
+        if child:IsA("GuiObject") then child:Destroy() end
+    end
+end
+
+local function close_panel()
+    panel_mode = nil
+    panel.Visible = false
+end
+
+local function perform(path, body, query)
+    local data = call(path, query, body)
+    if data and data.ok then return data end
+    if data and data.auth == "key" then return show_key_screen(data.error) end
+    notify(chat.active_channel, data and data.error or "Сервер недоступен.", palette.red)
+end
+
+local open_people
+
+local function friend_action(action, uid)
+    local data = perform("friend/" .. action, { uid = uid })
+    if data and data.text then notify(chat.active_channel, data.text, palette.green) end
+    open_people()
+end
+
+function open_people()
+    panel_mode = "people"
+    panel.Visible = true
+    local data = perform("friends")
+    if not data or panel_mode ~= "people" then return end
+    friends = data.friends
+    clear_panel()
+
+    panel_row("Заявки в друзья: " .. #data.incoming, palette.text_muted)
+    for _, user in data.incoming do
+        local actions = panel_row(user.display .. "  @" .. user.name)
+        action_button(actions, "Принять", palette.green, function() friend_action("accept", user.uid) end)
+        action_button(actions, "Отклонить", palette.red, function() friend_action("decline", user.uid) end)
+    end
+
+    local known = {}
+    panel_row("Друзья: " .. #friends, palette.text_muted)
+    for _, user in friends do
+        known[user.uid] = true
+        names[user.uid] = user.display
+        local actions = panel_row((user.online and "● " or "○ ") .. user.display .. "  @" .. user.name, user.online and palette.green or palette.text_dim)
+        action_button(actions, "Написать", palette.blurple, function()
+            close_panel()
+            open_direct(user.uid, user.display)
+        end)
+        action_button(actions, "Удалить", palette.red, function() friend_action("remove", user.uid) end)
+    end
+
+    panel_row("Сейчас в чате", palette.text_muted)
+    for _, user in online_users do
+        if user.uid == own_uid or known[user.uid] then continue end
+        local actions = panel_row(user.display .. "  @" .. user.name)
+        action_button(actions, "Написать", palette.blurple, function()
+            close_panel()
+            open_direct(user.uid, user.display)
+        end)
+        action_button(actions, "В друзья", palette.green, function() friend_action("request", user.uid) end)
+    end
+end
+
+local function text_input(placeholder)
+    row_order += 1
+    local box = create("TextBox", panel_list, { BackgroundColor3 = palette.input, Size = UDim2.new(1, -8, 0, 36), LayoutOrder = row_order, Text = "", PlaceholderText = placeholder, PlaceholderColor3 = palette.text_muted, TextColor3 = palette.text, TextSize = 13, ClearTextOnFocus = false, ZIndex = 11 })
+    round(box, 8)
+    return box
+end
+
+local function open_group_creation()
+    panel_mode = "create"
+    panel.Visible = true
+    local data = perform("friends")
+    if not data or panel_mode ~= "create" then return end
+    clear_panel()
+
+    panel_row("Новая группа", palette.text_muted)
+    local name_box = text_input("Название группы")
+    local selected = {}
+    panel_row("Кого пригласить (только друзья)", palette.text_muted)
+    for _, user in data.friends do
+        local actions = panel_row(user.display .. "  @" .. user.name)
+        action_button(actions, "Выбрать", palette.active, function(button)
+            selected[user.uid] = not selected[user.uid] or nil
+            button.Text = selected[user.uid] and "✓ Выбран" or "Выбрать"
+            button.BackgroundColor3 = selected[user.uid] and palette.green or palette.active
+        end)
+    end
+
+    action_button(panel_row(""), "Создать", palette.blurple, function()
+        local members = {}
+        for uid in selected do
+            table.insert(members, uid)
+        end
+        local created = perform("group", { name = name_box.Text, members = members })
+        if not created then return end
+        group_version += 1
+        close_panel()
+        local channel_id = "grp:" .. created.group.id
+        groups[channel_id] = created.group
+        ensure_room(channel_id, "&", created.group.name, "Участников: " .. #created.group.members, 300, 0)
+        chat:SetChannel(channel_id)
+    end)
+end
+
+local function member_name(uid)
+    if names[uid] then return names[uid] end
+    local data = call("profile", { target = uid })
+    names[uid] = data and data.user and data.user.display or tostring(uid)
+    return names[uid]
+end
+
+local function open_members()
+    local channel_id = chat.active_channel
+    local group = groups[channel_id]
+    if not group then return end
+    panel_mode = "members"
+    panel.Visible = true
+    local data = perform("friends")
+    if not data or panel_mode ~= "members" then return end
+    clear_panel()
+
+    local owner = group.creator == own_uid
+    local present = {}
+    panel_row("Участники «" .. group.name .. "»", palette.text_muted)
+    for _, uid in group.members do
+        present[uid] = true
+        local actions = panel_row(member_name(uid) .. (uid == group.creator and "  — создатель" or ""))
+        if uid == own_uid then continue end
+        action_button(actions, "Написать", palette.blurple, function()
+            close_panel()
+            open_direct(uid, member_name(uid))
+        end)
+        if owner then
+            action_button(actions, "Исключить", palette.red, function()
+                if not perform("group/kick", { id = group.id, uid = uid }) then return end
+                table.remove(group.members, table.find(group.members, uid))
+                open_members()
+            end)
+        end
+    end
+
+    panel_row("Пригласить друзей", palette.text_muted)
+    for _, user in data.friends do
+        if present[user.uid] then continue end
+        local actions = panel_row(user.display .. "  @" .. user.name)
+        action_button(actions, "Добавить", palette.green, function()
+            local result = perform("group/invite", { id = group.id, uids = { user.uid } })
+            if not result or result.added == 0 then return end
+            names[user.uid] = user.display
+            table.insert(group.members, user.uid)
+            open_members()
+        end)
+    end
+
+    action_button(panel_row(""), "Выйти", palette.red, function()
+        if not perform("group/leave", { id = group.id }) then return end
+        group_version += 1
+        close_panel()
+        groups[channel_id] = nil
+        states[channel_id] = nil
+        chat:RemoveRoom(channel_id)
+    end)
+end
+
+local function sidebar_button(title, order, handler)
+    local button = create("TextButton", chat.sidebar_list, { BackgroundColor3 = palette.input, Size = UDim2.new(1, -4, 0, 30), LayoutOrder = order, FontFace = fonts.bold, Text = title, TextColor3 = palette.text_dim, TextSize = 11 })
+    round(button, 6)
+    button.Activated:Connect(handler)
+    return button
+end
+
+people_button = sidebar_button("Друзья", 100, function()
+    if panel_mode == "people" then return close_panel() end
+    open_people()
+end)
+sidebar_button("+ Группа", 101, function()
+    if panel_mode == "create" then return close_panel() end
+    open_group_creation()
+end)
+
+local members_button = create("TextButton", chat.header, {
+    BackgroundColor3 = palette.user_bar,
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -132, 0.5, 0),
+    Size = pixels(84, 22),
+    FontFace = fonts.medium,
+    Text = "Участники",
+    TextColor3 = palette.text_dim,
+    TextSize = 10,
+    Visible = false,
+    ZIndex = 3,
+})
+round(members_button, 6)
+members_button.Activated:Connect(function()
+    if panel_mode == "members" then return close_panel() end
+    open_members()
+end)
+
+chat.on_room_changed = function(channel_id)
+    close_panel()
+    members_button.Visible = groups[channel_id] ~= nil
+    task.spawn(refresh, channel_id, true)
+end
+
+local function activate()
+    local key = key_box.Text:gsub("%s+", "")
+    if key == "" then return end
+    key_status.Text = "Проверяю…"
+    local data = call("auth/key", nil, { key = key })
+    if not data or not data.token then
+        key_status.Text = data and data.error or "Сервер недоступен."
+        return
+    end
+    store_token(data.token)
+    needs_key = false
+    key_screen.Visible = false
+    key_box.Text = ""
+    refresh(chat.active_channel, true)
+end
+
+key_button.Activated:Connect(activate)
+
 local function send_message(channel_id, text)
+    if needs_key then return end
     if text == "/verify" then return verify() end
 
     local body = { text = text }
@@ -857,11 +1286,12 @@ local function send_message(channel_id, text)
     end
 
     local data = call("send", { room = channel_id }, body)
+    if data and data.auth == "key" then return show_key_screen(data.error) end
     if not data or not data.ok then
         notify(channel_id, data and data.error or "Не удалось отправить сообщение.", palette.red)
         return
     end
-    refresh(channel_id)
+    refresh(channel_id, false)
 end
 
 if not request_function then
@@ -873,7 +1303,8 @@ chat:OnSend(send_message)
 
 task.spawn(function()
     while chat.screen.Parent do
-        refresh(chat.active_channel)
+        refresh(chat.active_channel, poll_count % 4 == 0)
+        poll_count += 1
         task.wait(4)
     end
 end)
