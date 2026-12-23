@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { KeyRound, RefreshCw } from 'lucide-react';
+import { Gavel, KeyRound, RefreshCw } from 'lucide-react';
+import Moderation from './moderation';
 import { Empty, Heading, Notice, duration, request, useResource } from './shared';
 
 const confirmations = {
@@ -11,6 +12,7 @@ const confirmations = {
 
 export default function Keys() {
   const [failure, setFailure] = useState('');
+  const [player, setPlayer] = useState(null);
   const { data, error, reload } = useResource('/api/admin/keys');
 
   async function change(discord, action) {
@@ -39,10 +41,12 @@ export default function Keys() {
           <span className="muted">{entry.uid ? `Roblox ID ${entry.uid}` : 'Roblox ещё не привязан'}</span>
         </div>
         <div className="row-actions">
+          {entry.uid && <button className="button primary" onClick={() => setPlayer({ uid: entry.uid, name: entry.name })}><Gavel size={15} />Бан / мут</button>}
           {entry.active && <button className="button" onClick={() => change(entry.discord, 'revoke')}>Отозвать</button>}
           <button className="button danger" onClick={() => change(entry.discord, 'reset')}>Сбросить</button>
         </div>
       </article>)}
     </div>
+    {player && <Moderation player={player} onClose={() => setPlayer(null)} />}
   </>;
 }
