@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, KeyRound, LayoutDashboard, LogOut, MessageSquare, Orbit, Users } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, LayoutDashboard, LogOut, MessageSquare, Orbit, Users, UsersRound } from 'lucide-react';
+import Groups from './views/groups';
 import Keys from './views/keys';
 import Messages from './views/messages';
 import Overview from './views/overview';
@@ -12,6 +13,7 @@ import { Notice, request } from './views/shared';
 const sections = [
   { id: 'overview', label: 'Обзор', icon: LayoutDashboard, view: Overview },
   { id: 'messages', label: 'Сообщения', icon: MessageSquare, view: Messages },
+  { id: 'groups', label: 'Группы', icon: UsersRound, view: Groups },
   { id: 'players', label: 'Игроки', icon: Users, view: Players },
   { id: 'keys', label: 'Ключи', icon: KeyRound, view: Keys },
 ];
@@ -52,7 +54,7 @@ function Login() {
 
   return <main className="gate">
     <form className="card gate-card" onSubmit={submit}>
-      <span className="logo"><Orbit size={24} /></span>
+      <span className="planet" aria-hidden="true"><span className="logo"><Orbit size={30} /></span><i /><i /></span>
       <h1>Вход в Orbit</h1>
       <p>Панель доступна только администратору.</p>
       <label htmlFor="username">Логин</label>
