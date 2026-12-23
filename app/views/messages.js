@@ -55,7 +55,7 @@ export default function Messages() {
   }
 
   return <>
-    <Heading title="Сообщения" hint="Каналы, личные переписки и группы">
+    <Heading icon={MessageCircle} title="Сообщения" hint="Каналы, личные переписки и группы">
       <label className="search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя, ID или текст" aria-label="Поиск по сообщениям" /></label>
       <button className="button" onClick={() => { rooms.reload(); feed.reload(); }}><RefreshCw size={15} />Обновить</button>
     </Heading>

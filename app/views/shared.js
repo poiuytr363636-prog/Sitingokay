@@ -33,9 +33,10 @@ export function useResource(url, interval) {
   return { data: fresh ? state.data : null, error: fresh ? state.error : '', reload };
 }
 
-export function Heading({ title, hint, children }) {
+export function Heading({ icon: Icon, title, hint, children }) {
   return <header className="heading">
-    <div><h1>{title}</h1><p>{hint}</p></div>
+    <span className="tile"><Icon size={20} /></span>
+    <div className="heading-text"><h1>{title}</h1><p>{hint}</p></div>
     <div className="heading-actions">{children}</div>
   </header>;
 }

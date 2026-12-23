@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { keysRequired, listKeys, revokeKey } from '../../../../lib/chat/access';
+import { issueKey, keysRequired, listKeys, revokeKey } from '../../../../lib/chat/access';
 import { findUsers } from '../../../../lib/chat/users';
 import { authenticated, sameOrigin } from '../../../../lib/security';
 
@@ -27,7 +27,11 @@ export async function POST(request) {
   if (!sameOrigin(request)) return respond({ error: 'Недопустимый источник.' }, 403);
   try {
     const { discord, action } = await request.json();
-    if (!/^\d{15,22}$/.test(discord) || !['revoke', 'reset'].includes(action)) return respond({ error: 'Неверный запрос.' }, 400);
+    if (!/^\d{15,22}$/.test(discord) || !['create', 'revoke', 'reset'].includes(action)) return respond({ error: 'Неверный запрос.' }, 400);
+    if (action === 'create') {
+      if (!keysRequired()) return respond({ error: 'Ключи выключены: добавьте BOT_SECRET в Vercel.' }, 503);
+      return respond(await issueKey(discord));
+    }
     await revokeKey(discord, action === 'reset');
     return respond({ ok: true });
   } catch {
