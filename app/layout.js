@@ -1,9 +1,11 @@
 import './styles.css';
 
 export const metadata = {
-  title: 'Orbit — пространство для общения',
-  description: 'Общайтесь с друзьями в браузере и в Roblox.',
+  title: 'Orbit — панель чата',
+  description: 'Панель администратора чата Orbit.',
 };
+
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#1e1f22' };
 
 export default function RootLayout({ children }) {
   return <html lang="ru"><body>{children}</body></html>;
