@@ -788,7 +788,7 @@ local function key_element(class_name, position_y, height, props)
     return element
 end
 
-key_element("TextLabel", -90, 56, { BackgroundTransparency = 1, FontFace = fonts.bold, Text = "Введите ключ из Discord\nРоль подписчика → кнопка Chat Key у бота", TextColor3 = palette.text, TextSize = 14, TextWrapped = true })
+key_element("TextLabel", -90, 56, { BackgroundTransparency = 1, FontFace = fonts.bold, Text = "Введите ключ из Discord\nКнопка Chat Key у бота в Discord", TextColor3 = palette.text, TextSize = 14, TextWrapped = true })
 local key_box = key_element("TextBox", -30, 42, { BackgroundColor3 = palette.input, Text = "", PlaceholderText = "orbit-…", PlaceholderColor3 = palette.text_muted, TextColor3 = palette.text, TextSize = 13, ClearTextOnFocus = false, ClipsDescendants = true })
 local key_button = key_element("TextButton", 24, 38, { BackgroundColor3 = palette.blurple, FontFace = fonts.bold, Text = "Активировать", TextColor3 = palette.text, TextSize = 13 })
 local key_status = key_element("TextLabel", 70, 36, { BackgroundTransparency = 1, Text = "", TextColor3 = palette.amber, TextSize = 12, TextWrapped = true })

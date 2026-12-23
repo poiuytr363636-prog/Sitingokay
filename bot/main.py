@@ -5,7 +5,7 @@ Buttons on the key panel (posted by an admin with /panel):
   Key Status   show how long your current key is still valid, without revealing it
 
 The chat panel (posted with /chatpanel) is separate and has its own button:
-  Chat Key     issue a 7 day key for the Roblox chat to members with the subscriber role
+  Chat Key     issue a 7 day key for the Roblox chat to any member of the server
 
 Admin slash commands (Discord user IDs listed in ADMIN_IDS):
   /panel       post the key panel with buttons in the current channel
@@ -14,7 +14,8 @@ Admin slash commands (Discord user IDs listed in ADMIN_IDS):
   /chatpanel   post the chat key panel in the current channel
   /chatreset   remove a user's chat key and unlink their Roblox account
 
-Chat keys need BOT_SECRET (the same value as on the site). CHAT_SITE_URL and CHAT_ROLE_ID are optional.
+Chat keys need BOT_SECRET (the same value as on the site). CHAT_SITE_URL is optional.
+The site remembers each Discord ID and links it to one Roblox account.
 """
 from __future__ import annotations
 
@@ -55,9 +56,8 @@ PANEL_TEXT = (
 )
 chat_panel_title = "Project Monterey: Chat Key"
 chat_panel_text = (
-    "**1.** You need the subscriber role on this server.\n"
-    "**2.** Press **Chat Key**. Only you can see the reply.\n"
-    "**3.** Paste the key into the chat window in Roblox. It works for **7 days** and for one Roblox account."
+    "**1.** Press **Chat Key**. Only you can see the reply.\n"
+    "**2.** Paste the key into the chat window in Roblox. It works for **7 days** and for one Roblox account."
 )
 MSG_ADMIN_ONLY = "This command is for administrators only."
 MSG_NO_PANEL_CHANNEL = "The panel cannot be posted in this channel."
@@ -87,7 +87,6 @@ class Config:
     webhook_url: str | None
     bot_secret: str | None
     chat_site_url: str
-    chat_role_id: int
 
 
 def load_env_file(path: Path, environ: dict[str, str]) -> int:
@@ -184,7 +183,6 @@ def load_config(env: dict[str, str]) -> Config:
         webhook_url=parse_webhook_url(env.get("DISCORD_WEBHOOK_URL", "")),
         bot_secret=parse_bot_secret(env.get("BOT_SECRET", "")),
         chat_site_url=env.get("CHAT_SITE_URL", "").strip().rstrip("/") or "https://project-monterey.vercel.app",
-        chat_role_id=positive_int("CHAT_ROLE_ID", "1564373212790399036"),
     )
 
 
@@ -565,26 +563,23 @@ class KeyBot(discord.Client):
             raise ChatKeyError(f"the chat site answered HTTP {resp.status}" + (f" ({reason})" if reason else ""))
         return data
 
-    def is_subscriber(self, interaction: discord.Interaction) -> bool:
-        if interaction.guild_id is None or not isinstance(interaction.user, discord.Member):
+    def is_server_member(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id is None:
             return False
-        if self.cfg.guild_id and interaction.guild_id != self.cfg.guild_id:
-            return False
-        return interaction.user.get_role(self.cfg.chat_role_id) is not None
+        return not self.cfg.guild_id or interaction.guild_id == self.cfg.guild_id
 
     async def handle_chat_key(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
-            if not self.is_subscriber(interaction):
-                await self.request_chat_key("revoke", interaction.user.id)
-                message = f"You need the <@&{self.cfg.chat_role_id}> role to get a chat key."
+            if not self.is_server_member(interaction):
+                message = "Chat keys are available only on the Project Monterey server."
             else:
                 data = await self.request_chat_key("issue", interaction.user.id)
                 days, hours = divmod(data["expires_in"] // 3600, 24)
                 message = f"Your chat key, valid for {days} d {hours} h:\n`{data['key']}`"
         except ChatKeyError as exc:
             message = f"Could not get a chat key: {exc}. Try again later."
-        await interaction.followup.send(message, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        await interaction.followup.send(message, ephemeral=True)
 
     async def handle_chat_panel(self, interaction: discord.Interaction) -> None:
         if await self._deny_if_not_admin(interaction):
