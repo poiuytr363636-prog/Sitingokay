@@ -6,6 +6,7 @@ import { downloadConfig, findImage, gifMeta, gifSheet, gifThumbnail, gifVideo, s
 import { preview, searchChats, searchImages, spell } from '../../../../lib/chat/search';
 import { edit, findMessage, pin, react, remove, send, typing } from '../../../../lib/chat/messages';
 import { poll } from '../../../../lib/chat/poll';
+import { requireAllowed } from '../../../../lib/chat/moderation';
 import { openRoom } from '../../../../lib/chat/rooms';
 import { ChatError } from '../../../../lib/chat/store';
 import { authorize, directory, findUser, parseUid, register, startRecovery, touch, verifyRecovery } from '../../../../lib/chat/users';
@@ -98,6 +99,7 @@ async function handle(request, context) {
     const query = new URL(request.url).searchParams;
     const ip = await admit(request);
     const uid = parseUid(query.get('uid'));
+    await requireAllowed(uid, path);
     if (request.method === 'POST' && path === 'auth/key') return respond(await activateKey(uid, await readBody(request)));
     if (request.method === 'POST' && Object.hasOwn(authentication, path)) {
       if (keysRequired()) throw new ChatError('Нужен ключ из Discord.', 401, { auth: 'key' });

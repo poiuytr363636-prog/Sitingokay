@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Hash, MessageCircle, RefreshCw, Search, Send, Trash2, User, Users } from 'lucide-react';
+import { Gavel, Hash, MessageCircle, RefreshCw, Search, Send, Trash2, User, Users } from 'lucide-react';
+import Moderation from './moderation';
 import { Empty, Heading, Notice, request, useResource } from './shared';
 
 const public_channels = ['global', 'russian', 'english'];
@@ -17,6 +18,7 @@ export default function Messages() {
   const [query, setQuery] = useState('');
   const [text, setText] = useState('');
   const [failure, setFailure] = useState('');
+  const [player, setPlayer] = useState(null);
   const rooms = useResource('/api/admin/rooms');
   const feed = useResource(`/api/admin/messages?room=${encodeURIComponent(room)}`, 8000);
   const list = useRef(null);
@@ -76,7 +78,8 @@ export default function Messages() {
               {message.image && <img src={`/api/admin/images?id=${message.image.id}`} alt="Вложение" />}
               {message.cfg && <p className="muted">Конфиг: {message.cfg.name}</p>}
             </div>
-            <button className="icon-button" onClick={() => remove(message.id)} aria-label="Удалить сообщение"><Trash2 size={15} /></button>
+            {message.uid > 0 && <button className="button compact" onClick={() => setPlayer({ uid: message.uid, name: message.display })}><Gavel size={14} />Бан / мут</button>}
+            <button className="icon-button" onClick={() => remove(message.id)} aria-label="Удалить сообщение" title="Удалить сообщение"><Trash2 size={15} /></button>
           </article>)}
         </div>
         {public_channels.includes(room)
@@ -84,5 +87,6 @@ export default function Messages() {
           : <p className="composer-note">В личные и групповые переписки писать нельзя, только просмотр и удаление.</p>}
       </div>
     </div>
+    {player && <Moderation player={player} onClose={() => setPlayer(null)} onChange={feed.reload} />}
   </>;
 }

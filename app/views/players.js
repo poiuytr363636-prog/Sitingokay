@@ -1,12 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { Ban, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
+import { Ban, Gavel, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
+import Moderation, { remaining } from './moderation';
 import { Empty, Heading, Notice, request, useResource } from './shared';
 
 export default function Players() {
   const [query, setQuery] = useState('');
   const [failure, setFailure] = useState('');
+  const [player, setPlayer] = useState(null);
+  const punished = useResource('/api/admin/moderate', 20000);
   const { data, error, reload } = useResource('/api/admin/visitors', 20000);
   const ids = (data?.visitors || []).map((visitor) => visitor.playerId).filter(Boolean);
   const avatars = useResource(ids.length ? `/api/admin/avatars?ids=${[...new Set(ids)].sort().join(',')}` : '/api/admin/avatars?ids=').data?.avatars || {};
@@ -32,6 +35,16 @@ export default function Players() {
     </Heading>
     <Notice text={failure || error} />
     {!visitors.length && <Empty icon={Users} text={!data ? 'Загрузка…' : needle ? 'Никого не нашлось' : 'Подключений пока нет'} />}
+    {punished.data?.sanctions.length > 0 && <section className="card">
+      <h2>Наказанные</h2>
+      <div className="chips">
+        {punished.data.sanctions.map((entry) => <button className="button" key={entry.uid} onClick={() => setPlayer({ uid: entry.uid, name: entry.name })}>
+          {entry.name}
+          {entry.banned ? <span className="badge danger">бан {remaining(entry.banned)}</span> : null}
+          {entry.muted ? <span className="badge">мут {remaining(entry.muted)}</span> : null}
+        </button>)}
+      </div>
+    </section>}
     <div className="list">
       {visitors.map((visitor) => <article className="card row" key={`${visitor.ip}-${visitor.playerId}`}>
         {avatars[visitor.playerId] ? <img className="avatar" src={avatars[visitor.playerId]} alt="" /> : <span className="avatar">{(visitor.name || '?').slice(0, 1).toUpperCase()}</span>}
@@ -40,9 +53,13 @@ export default function Players() {
           <span>Roblox ID {visitor.playerId} · {visitor.country || 'страна неизвестна'} · IP {visitor.ip}</span>
           <span className="muted">{new Date(visitor.seenAt).toLocaleString('ru-RU')} · {visitor.device || 'устройство неизвестно'}</span>
         </div>
-        <button className={visitor.banned ? 'button' : 'button danger'} onClick={() => change_ban(visitor)}>{visitor.banned ? <ShieldCheck size={15} /> : <Ban size={15} />}{visitor.banned ? 'Разблокировать' : 'Заблокировать'}</button>
+        <div className="row-actions">
+          <button className="button primary" onClick={() => setPlayer({ uid: Number(visitor.playerId), name: visitor.name })}><Gavel size={15} />Бан / мут</button>
+          <button className={visitor.banned ? 'button' : 'button danger'} onClick={() => change_ban(visitor)}>{visitor.banned ? <ShieldCheck size={15} /> : <Ban size={15} />}{visitor.banned ? 'Разбанить IP' : 'Бан IP'}</button>
+        </div>
       </article>)}
     </div>
     <p className="footnote">Имя и ID присылает сама игра. За одним IP может быть несколько людей.</p>
+    {player && <Moderation player={player} onClose={() => setPlayer(null)} onChange={punished.reload} />}
   </>;
 }
