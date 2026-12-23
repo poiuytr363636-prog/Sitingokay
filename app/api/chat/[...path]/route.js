@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { activateKey, isAdmin, keysRequired, requireAccess } from '../../../../lib/chat/access';
 import { guardAction } from '../../../../lib/chat/antispam';
 import { friendAction, friendList, isBlocked } from '../../../../lib/chat/friends';
-import { createGroup, joinGroup, manageGroup } from '../../../../lib/chat/groups';
+import { createGroup, joinGroup, listGroups, manageGroup } from '../../../../lib/chat/groups';
 import { downloadConfig, findImage, gifMeta, gifSheet, gifThumbnail, gifVideo, setArt, thumbnail, upload, uploadConfig } from '../../../../lib/chat/media';
 import { preview, searchChats, searchImages, spell } from '../../../../lib/chat/search';
 import { edit, findMessage, pin, react, remove, send, typing } from '../../../../lib/chat/messages';
@@ -88,6 +88,7 @@ async function readBody(request) {
 
 async function moderate(user, action, body) {
   if (!user.admin) throw new ChatError('Это может только администратор.', 403);
+  if (action === 'groups') return { list: await listGroups() };
   const target = parseUid(body.uid);
   if (action === 'purge') return { removed: await purge(target) };
   if (!['mute', 'ban', 'unmute', 'unban'].includes(action)) throw new ChatError('Неизвестное действие.', 404);
@@ -107,7 +108,7 @@ function resolve(method, path) {
   const [scope, action, extra] = path.split('/');
   if (!action || extra) return null;
   if (scope === 'friend') return ({ uid, body }) => friendAction(uid, action, body);
-  if (scope === 'group') return ({ uid, body }) => manageGroup(uid, action, body);
+  if (scope === 'group') return ({ uid, user, body }) => manageGroup(uid, action, body, user.admin);
   if (scope === 'admin') return ({ user, body }) => moderate(user, action, body);
   return null;
 }

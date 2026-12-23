@@ -987,6 +987,7 @@ local function apply_social(data, version)
 end
 
 local people_button = nil
+local admin_button = nil
 
 local function refresh(channel_id, full)
     if needs_key then return end
@@ -1021,7 +1022,10 @@ local function refresh(channel_id, full)
         return
     end
 
-    is_admin = data.admin == true
+    if full then
+        is_admin = data.admin == true
+        admin_button.Visible = is_admin
+    end
     chat:SetStatus(data.online .. " online", true)
     if full then
         apply_social(data, version)
@@ -1361,6 +1365,17 @@ local function open_members()
         end)
     end
 
+    if owner or is_admin then
+        action_button(panel_row(""), "Удалить группу", palette.red, function()
+            if not perform("group/delete", { id = group.id }) then return end
+            group_version += 1
+            close_panel()
+            groups[channel_id] = nil
+            states[channel_id] = nil
+            chat:RemoveRoom(channel_id)
+        end)
+    end
+
     action_button(panel_row(""), "Выйти", palette.red, function()
         if not perform("group/leave", { id = group.id }) then return end
         group_version += 1
@@ -1386,6 +1401,41 @@ sidebar_button("+ Группа", 101, function()
     if panel_mode == "create" then return close_panel() end
     open_group_creation()
 end)
+
+local function open_all_groups()
+    panel_mode = "all_groups"
+    panel.Visible = true
+    local data = perform("admin/groups", {})
+    if not data or panel_mode ~= "all_groups" then return end
+    clear_panel()
+
+    panel_row("Все группы: " .. #data.list, palette.text_muted)
+    for _, group in data.list do
+        local people = {}
+        for _, user in group.people do
+            table.insert(people, user.display)
+        end
+        panel_row(group.name .. "  (" .. #group.members .. ")")
+        panel_row(table.concat(people, ", "), palette.text_muted)
+        action_button(panel_row(""), "Удалить группу", palette.red, function()
+            if not perform("group/delete", { id = group.id }) then return end
+            local channel_id = "grp:" .. group.id
+            if groups[channel_id] then
+                group_version += 1
+                groups[channel_id] = nil
+                states[channel_id] = nil
+                chat:RemoveRoom(channel_id)
+            end
+            open_all_groups()
+        end)
+    end
+end
+
+admin_button = sidebar_button("★ Все группы", 102, function()
+    if panel_mode == "all_groups" then return close_panel() end
+    open_all_groups()
+end)
+admin_button.Visible = false
 
 local members_button = create("TextButton", chat.header, {
     BackgroundColor3 = palette.user_bar,

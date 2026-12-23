@@ -45,6 +45,10 @@ export function Notice({ text, tone = 'danger' }) {
   return <p className={`notice notice-${tone}`} role="status">{text}</p>;
 }
 
+export function Avatar({ name, seed }) {
+  return <span className="avatar" style={{ '--hue': (Number(seed) * 47) % 360 }}>{(name || '?').slice(0, 1).toUpperCase()}</span>;
+}
+
 export function Empty({ icon: Icon, text }) {
   return <div className="empty"><Icon size={28} /><p>{text}</p></div>;
 }

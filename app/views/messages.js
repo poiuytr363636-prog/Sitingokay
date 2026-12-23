@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gavel, Hash, MessageCircle, RefreshCw, Search, Send, Trash2, User, Users } from 'lucide-react';
 import Moderation from './moderation';
-import { Empty, Heading, Notice, request, useResource } from './shared';
+import { Avatar, Empty, Heading, Notice, request, useResource } from './shared';
 
 const public_channels = ['global', 'russian', 'english'];
 
@@ -71,7 +71,7 @@ export default function Messages() {
         <div className="feed-list" ref={list}>
           {!visible.length && <Empty icon={MessageCircle} text={!feed.data ? 'Загрузка…' : needle ? 'Ничего не найдено' : 'Сообщений пока нет'} />}
           {visible.map((message) => <article className="message" key={message.id}>
-            <span className="avatar">{(message.display || '?').slice(0, 1).toUpperCase()}</span>
+            <Avatar name={message.display} seed={message.uid} />
             <div className="message-body">
               <div className="message-meta"><strong>{message.display}</strong><span>@{message.name} · {message.uid} · {new Date(message.ts).toLocaleString('ru-RU')}{message.edited ? ' · изменено' : ''}</span></div>
               {message.text && <p>{message.text}</p>}

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Ban, Gavel, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
 import Moderation, { remaining } from './moderation';
-import { Empty, Heading, Notice, request, useResource } from './shared';
+import { Avatar, Empty, Heading, Notice, request, useResource } from './shared';
 
 export default function Players() {
   const [query, setQuery] = useState('');
@@ -47,7 +47,7 @@ export default function Players() {
     </section>}
     <div className="list">
       {visitors.map((visitor) => <article className="card row" key={`${visitor.ip}-${visitor.playerId}`}>
-        {avatars[visitor.playerId] ? <img className="avatar" src={avatars[visitor.playerId]} alt="" /> : <span className="avatar">{(visitor.name || '?').slice(0, 1).toUpperCase()}</span>}
+        {avatars[visitor.playerId] ? <img className="avatar" src={avatars[visitor.playerId]} alt="" /> : <Avatar name={visitor.name} seed={visitor.playerId} />}
         <div className="row-main">
           <div className="row-title"><strong>{visitor.name || 'Неизвестный'}</strong>{visitor.online && <span className="badge success">онлайн</span>}{visitor.banned && <span className="badge danger">заблокирован</span>}</div>
           <span>Roblox ID {visitor.playerId} · {visitor.country || 'страна неизвестна'} · IP {visitor.ip}</span>
