@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
+import { guard } from '../../../../lib/admin';
 import { deleteGroup, listGroups, removeMember } from '../../../../lib/chat/groups';
 import { findGroup } from '../../../../lib/chat/rooms';
-import { authenticated, sameOrigin } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -10,8 +10,7 @@ function respond(body, status = 200) {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function GET(request) {
-  if (!authenticated(request)) return respond({ error: 'Нет доступа.' }, 401);
+async function get(request, session) {
   try {
     return respond({ groups: await listGroups() });
   } catch {
@@ -19,9 +18,7 @@ export async function GET(request) {
   }
 }
 
-export async function DELETE(request) {
-  if (!authenticated(request)) return respond({ error: 'Нет доступа.' }, 401);
-  if (!sameOrigin(request)) return respond({ error: 'Недопустимый источник.' }, 403);
+async function destroy(request, session) {
   try {
     const { id, uid } = await request.json();
     if (!/^[0-9a-f]{12}$/.test(id) || (uid !== undefined && !Number.isSafeInteger(uid))) return respond({ error: 'Неверный запрос.' }, 400);
@@ -33,3 +30,6 @@ export async function DELETE(request) {
     return respond({ error: 'Не удалось выполнить действие.' }, 503);
   }
 }
+
+export const GET = guard(get, { owner: true });
+export const DELETE = guard(destroy, { owner: true });

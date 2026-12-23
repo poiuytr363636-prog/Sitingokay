@@ -63,12 +63,13 @@ function Chart({ days, series, hidden }) {
   </div>;
 }
 
-export default function Overview() {
+export default function Overview({ helper }) {
   const { data, error } = useResource('/api/admin/overview', 15000);
   const [period, setPeriod] = useState(30);
   const [hidden, setHidden] = useState([]);
   const [copied, setCopied] = useState(false);
-  const loader = `loadstring(game:HttpGet("${typeof window === 'undefined' ? '' : window.location.origin}/orbit.lua"))()`;
+  const path = data?.space ? `/api/${data.space}` : '/orbit.lua';
+  const loader = `loadstring(game:HttpGet("${typeof window === 'undefined' ? '' : window.location.origin}${path}"))()`;
   const days = data?.days.slice(-period);
   const series = data && Object.fromEntries(metrics.map((metric) => [metric.id, data.series[metric.id].slice(-period)]));
 
@@ -121,15 +122,20 @@ export default function Overview() {
       {series ? <Chart days={days} series={series} hidden={hidden} /> : <Empty icon={ChartColumn} text="Загрузка…" />}
     </section>
     <section className="card">
-      <h2>Строка для игроков</h2>
+      <h2>Строка для игроков{data?.space ? ` · чат ${data.space}` : ''}</h2>
       <div className="loader"><code>{loader}</code><button className="button primary" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Скопировано' : 'Копировать'}</button></div>
     </section>
-    <details className="card">
+    <section className="card">
+      <h2>Встроить в свою гуишку</h2>
+      <p className="muted">Чат загружается скрытым, а кнопка в вашем меню открывает и закрывает его. Right Shift тоже работает.</p>
+      <pre className="snippet">{`getgenv().OrbitHidden = true\nlocal chat = ${loader}\n\n-- в обработчике кнопки вашей гуишки:\nchat:Toggle()`}</pre>
+    </section>
+    {!helper && data && !data.space && <details className="card">
       <summary>Как всё работает</summary>
       <div className="columns">
         <ol className="steps">{player_steps.map(([title, text]) => <li key={title}><strong>{title}</strong><p>{text}</p></li>)}</ol>
         <dl className="notes">{owner_notes.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
       </div>
-    </details>
+    </details>}
   </>;
 }

@@ -714,6 +714,14 @@ local function create_chat_gui(options)
         set_visible(visible)
     end
 
+    function api:IsVisible()
+        return self.is_open
+    end
+
+    function api:Toggle()
+        set_visible(not self.is_open)
+    end
+
     function api:Destroy()
         for _, conn in self.connections do
             pcall(function() conn:Disconnect() end)
@@ -726,7 +734,7 @@ local function create_chat_gui(options)
 end
 
 local http = game:GetService("HttpService")
-local server_url = "__ORBIT_ORIGIN__/api/chat"
+local server_url = "__ORBIT_ORIGIN____ORBIT_BASE__/chat"
 local request_function = (syn and syn.request) or http_request or request
 local asset_function = getcustomasset or getsynasset
 local environment = getgenv and getgenv() or _G
@@ -737,6 +745,7 @@ if environment.orbit_chat then environment.orbit_chat:Destroy() end
 
 local chat = create_chat_gui({ Title = "Orbit" })
 environment.orbit_chat = chat
+if environment.OrbitHidden then chat:SetVisible(false) end
 
 local states = {}
 local names = {}
@@ -762,9 +771,11 @@ local function decode(body)
     return ok and type(data) == "table" and data or nil
 end
 
+local auth_file = "__ORBIT_AUTH__"
+
 local function load_tokens()
-    if not (isfile and readfile and isfile("Orbit/auth.json")) then return {} end
-    return decode(readfile("Orbit/auth.json")) or {}
+    if not (isfile and readfile and isfile(auth_file)) then return {} end
+    return decode(readfile(auth_file)) or {}
 end
 
 local tokens = load_tokens()
@@ -773,7 +784,7 @@ local function store_token(token)
     tokens[user_id] = token
     if not (writefile and makefolder and isfolder) then return end
     if not isfolder("Orbit") then makefolder("Orbit") end
-    writefile("Orbit/auth.json", http:JSONEncode(tokens))
+    writefile(auth_file, http:JSONEncode(tokens))
 end
 
 local function call(path, query, body)
@@ -814,7 +825,7 @@ local function key_element(class_name, position_y, height, props)
     return element
 end
 
-key_element("TextLabel", -90, 56, { BackgroundTransparency = 1, FontFace = fonts.bold, Text = "Введите ключ из Discord\nКнопка Chat Key у бота в Discord", TextColor3 = palette.text, TextSize = 14, TextWrapped = true })
+key_element("TextLabel", -90, 56, { BackgroundTransparency = 1, FontFace = fonts.bold, Text = "__ORBIT_HINT__", TextColor3 = palette.text, TextSize = 14, TextWrapped = true })
 local key_box = key_element("TextBox", -30, 42, { BackgroundColor3 = palette.input, Text = "", PlaceholderText = "orbit-…", PlaceholderColor3 = palette.text_muted, TextColor3 = palette.text, TextSize = 13, ClearTextOnFocus = false, ClipsDescendants = true })
 local key_button = key_element("TextButton", 24, 38, { BackgroundColor3 = palette.blurple, FontFace = fonts.bold, Text = "Активировать", TextColor3 = palette.text, TextSize = 13 })
 local key_status = key_element("TextLabel", 70, 36, { BackgroundTransparency = 1, Text = "", TextColor3 = palette.amber, TextSize = 12, TextWrapped = true })

@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import { authenticated } from '../../../../lib/security';
+import { guard } from '../../../../lib/admin';
 
-export async function GET(request) {
-  if (!authenticated(request)) return NextResponse.json({ error: 'Нет доступа.' }, { status: 401 });
+async function get(request, session) {
   const ids = [...new Set((new URL(request.url).searchParams.get('ids') || '').split(',').filter((id) => /^\d{1,20}$/.test(id)))].slice(0, 100);
   if (!ids.length) return NextResponse.json({ avatars: {} });
   try {
@@ -23,3 +22,5 @@ export async function GET(request) {
     return NextResponse.json({ avatars: {} });
   }
 }
+
+export const GET = guard(get);
