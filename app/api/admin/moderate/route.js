@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdmin } from '../../../../lib/chat/access';
 import { listSanctions, pardon, punish, purge, sanctions } from '../../../../lib/chat/moderation';
 import { authenticated, sameOrigin } from '../../../../lib/security';
 
@@ -27,6 +28,7 @@ export async function POST(request) {
     if (!Number.isSafeInteger(uid) || uid <= 0) return respond({ error: 'Неверный игрок.' }, 400);
     if (action === 'purge') return respond({ removed: await purge(uid) });
     if (!['punish', 'pardon'].includes(action) || !['mute', 'ban'].includes(type) || !Number.isInteger(hours) || hours < 0 || hours > 8760) return respond({ error: 'Неверный запрос.' }, 400);
+    if (action === 'punish' && await isAdmin(uid)) return respond({ error: 'Это администратор, наказать его нельзя.' }, 403);
     await (action === 'punish' ? punish(uid, type, hours) : pardon(uid, type));
     return respond(await sanctions(uid));
   } catch {

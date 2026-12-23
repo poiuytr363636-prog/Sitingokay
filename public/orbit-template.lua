@@ -510,6 +510,21 @@ local function create_chat_gui(options)
         })
 
         if text == "" then body.Visible = false end
+        if msg.on_menu then
+            local menu = create("TextButton", row, {
+                BackgroundColor3 = palette.user_bar,
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.fromScale(1, 0),
+                Size = pixels(28, 18),
+                FontFace = fonts.bold,
+                Text = "⋯",
+                TextColor3 = palette.text_dim,
+                TextSize = 13,
+                ZIndex = 3,
+            })
+            round(menu, 5)
+            menu.Activated:Connect(msg.on_menu)
+        end
         local picture = msg.has_image and create("ImageLabel", body_wrap, {
             BackgroundTransparency = 1,
             Size = pixels(220, 160),
@@ -668,6 +683,14 @@ local function create_chat_gui(options)
         add_room(info, order)
     end
 
+    function api:ClearRoom(channel_id)
+        local feed_data = api.feeds[channel_id]
+        if not feed_data then return end
+        for _, child in feed_data.scroll:GetChildren() do
+            if child:IsA("GuiObject") then child:Destroy() end
+        end
+    end
+
     function api:RemoveRoom(channel_id)
         remove_room(channel_id)
     end
@@ -724,6 +747,9 @@ local incoming_requests = {}
 local needs_key = false
 local recovery_requested = false
 local panel_mode = nil
+local blocked = {}
+local is_admin = false
+local open_message_menu = nil
 local poll_count = 0
 local group_version = 0
 
@@ -890,17 +916,21 @@ local function apply_event(channel_id, state, event)
         return
     end
 
-    if event.type ~= "msg" or entry then return end
+    if event.type ~= "msg" or entry or blocked[event.uid] then return end
 
     names[event.uid] = event.display
     entry = chat:PushMessage(channel_id, {
-        author = event.display,
+        author = event.admin and "★ " .. event.display or event.display,
         text = event.text,
         time = os.date("%H:%M", math.floor(event.ts / 1000)),
-        color = event.uid == own_uid and palette.blurple or palette.active,
+        color = event.admin and palette.red or event.uid == own_uid and palette.blurple or palette.active,
         has_image = event.image ~= nil,
+        on_menu = event.uid > 0 and function()
+            open_message_menu(channel_id, event)
+        end or nil,
     })
     if not entry then return end
+    entry.uid = event.uid
     state.rows[event.id] = entry
     if entry.picture then task.spawn(load_image, event.image.id, entry.picture) end
 end
@@ -927,6 +957,12 @@ local function apply_social(data, version)
     end
     online_users = data.users or online_users
     incoming_requests = data.fr and data.fr.incoming or incoming_requests
+    if data.fr and data.fr.blocked then
+        table.clear(blocked)
+        for _, uid in data.fr.blocked do
+            blocked[uid] = true
+        end
+    end
 
     for _, peer in data.dms or {} do
         names[peer.uid] = peer.display
@@ -985,15 +1021,17 @@ local function refresh(channel_id, full)
         return
     end
 
+    is_admin = data.admin == true
     chat:SetStatus(data.online .. " online", true)
+    if full then
+        apply_social(data, version)
+        people_button.Text = #incoming_requests > 0 and "Друзья (" .. #incoming_requests .. ")" or "Друзья"
+    end
     if not chat.meta[channel_id] then return end
     for _, event in data.messages do
         apply_event(channel_id, state, event)
     end
     state.last = data.last
-    if not full then return end
-    apply_social(data, version)
-    people_button.Text = #incoming_requests > 0 and "Друзья (" .. #incoming_requests .. ")" or "Друзья"
 end
 
 local panel = create("Frame", chat.content, {
@@ -1066,10 +1104,65 @@ end
 
 local open_people
 
-local function friend_action(action, uid)
+local function hide_messages(uid)
+    for _, state in states do
+        for id, entry in state.rows do
+            if entry.uid ~= uid then continue end
+            entry.row:Destroy()
+            state.rows[id] = nil
+        end
+    end
+end
+
+local function friend_action(action, uid, stay)
     local data = perform("friend/" .. action, { uid = uid })
-    if data and data.text then notify(chat.active_channel, data.text, palette.green) end
-    open_people()
+    if data then
+        if action == "block" then
+            blocked[uid] = true
+            hide_messages(uid)
+        end
+        if action == "unblock" then
+            blocked[uid] = nil
+            for channel_id in states do
+                chat:ClearRoom(channel_id)
+            end
+            states = {}
+            task.spawn(refresh, chat.active_channel, true)
+        end
+        if data.text then notify(chat.active_channel, data.text, palette.green) end
+    end
+    if not stay then open_people() end
+end
+
+local function person_row(user, color, extra_title, extra_color, extra)
+    local actions = panel_row((user.online and "● " or "○ ") .. user.display .. "  @" .. user.name, color)
+    action_button(actions, "Написать", palette.blurple, function()
+        close_panel()
+        open_direct(user.uid, user.display)
+    end)
+    action_button(actions, extra_title, extra_color, extra)
+end
+
+local function search_box(known)
+    row_order += 1
+    local box = create("TextBox", panel_list, { BackgroundColor3 = palette.input, Size = UDim2.new(1, -8, 0, 34), LayoutOrder = row_order, Text = "", PlaceholderText = "Найти игрока по нику и нажать Enter", PlaceholderColor3 = palette.text_muted, TextColor3 = palette.text, TextSize = 13, ClearTextOnFocus = false, ZIndex = 11 })
+    round(box, 8)
+    box.FocusLost:Connect(function(enter_pressed)
+        if not enter_pressed or box.Text == "" then return end
+        local data = perform("users", nil, { q = box.Text })
+        if not data or panel_mode ~= "people" then return end
+        clear_panel()
+        panel_row("Найдено: " .. #data.users, palette.text_muted)
+        for _, user in data.users do
+            if user.uid == own_uid then continue end
+            if known[user.uid] then
+                person_row(user, palette.text, "Удалить", palette.red, function() friend_action("remove", user.uid) end)
+            else
+                person_row(user, palette.text, "В друзья", palette.green, function() friend_action("request", user.uid) end)
+            end
+        end
+        action_button(panel_row(""), "Назад", palette.active, function() open_people() end)
+    end)
 end
 
 function open_people()
@@ -1080,6 +1173,13 @@ function open_people()
     friends = data.friends
     clear_panel()
 
+    local known = {}
+    for _, user in friends do
+        known[user.uid] = true
+        names[user.uid] = user.display
+    end
+    search_box(known)
+
     panel_row("Заявки в друзья: " .. #data.incoming, palette.text_muted)
     for _, user in data.incoming do
         local actions = panel_row(user.display .. "  @" .. user.name)
@@ -1087,22 +1187,19 @@ function open_people()
         action_button(actions, "Отклонить", palette.red, function() friend_action("decline", user.uid) end)
     end
 
-    local known = {}
     panel_row("Друзья: " .. #friends, palette.text_muted)
     for _, user in friends do
-        known[user.uid] = true
-        names[user.uid] = user.display
-        local actions = panel_row((user.online and "● " or "○ ") .. user.display .. "  @" .. user.name, user.online and palette.green or palette.text_dim)
-        action_button(actions, "Написать", palette.blurple, function()
-            close_panel()
-            open_direct(user.uid, user.display)
-        end)
-        action_button(actions, "Удалить", palette.red, function() friend_action("remove", user.uid) end)
+        person_row(user, user.online and palette.green or palette.text_dim, "Удалить", palette.red, function() friend_action("remove", user.uid) end)
+    end
+
+    panel_row("Отправленные заявки: " .. #data.outgoing, palette.text_muted)
+    for _, user in data.outgoing do
+        action_button(panel_row(user.display .. "  @" .. user.name), "Отменить", palette.active, function() friend_action("cancel", user.uid) end)
     end
 
     panel_row("Сейчас в чате", palette.text_muted)
     for _, user in online_users do
-        if user.uid == own_uid or known[user.uid] then continue end
+        if user.uid == own_uid or known[user.uid] or blocked[user.uid] then continue end
         local actions = panel_row(user.display .. "  @" .. user.name)
         action_button(actions, "Написать", palette.blurple, function()
             close_panel()
@@ -1110,6 +1207,65 @@ function open_people()
         end)
         action_button(actions, "В друзья", palette.green, function() friend_action("request", user.uid) end)
     end
+
+    panel_row("Заблокированные: " .. #data.blocked, palette.text_muted)
+    for _, user in data.blocked do
+        action_button(panel_row(user.display .. "  @" .. user.name), "Разблокировать", palette.active, function() friend_action("unblock", user.uid) end)
+    end
+end
+
+function open_message_menu(channel_id, event)
+    panel_mode = "message"
+    panel.Visible = true
+    clear_panel()
+    panel_row(event.display .. ": " .. event.text, palette.text_muted)
+
+    local own = event.uid == own_uid
+    local function delete_message()
+        if not perform("delete", { id = event.id }, { room = channel_id }) then return end
+        close_panel()
+        refresh(channel_id, false)
+    end
+
+    if own or is_admin then
+        action_button(panel_row("Удалить это сообщение"), "Удалить", palette.red, delete_message)
+    end
+    if not own then
+        action_button(panel_row("Личное сообщение"), "Написать", palette.blurple, function()
+            close_panel()
+            open_direct(event.uid, event.display)
+        end)
+        action_button(panel_row("Добавить в друзья"), "В друзья", palette.green, function()
+            close_panel()
+            friend_action("request", event.uid, true)
+        end)
+        action_button(panel_row("Не видеть этого игрока"), "Блок", palette.red, function()
+            close_panel()
+            friend_action("block", event.uid, true)
+        end)
+    end
+
+    if is_admin and not own then
+        local function moderation(title, action, hours, color)
+            return title, color, function()
+                if not perform("admin/" .. action, { uid = event.uid, hours = hours }) then return end
+                notify(channel_id, "Готово: " .. title .. " — " .. event.display, palette.green)
+                close_panel()
+            end
+        end
+        panel_row("Администратор", palette.text_muted)
+        local mute = panel_row("Мут")
+        action_button(mute, moderation("Мут 1 час", "mute", 1, palette.active))
+        action_button(mute, moderation("Снять мут", "unmute", 0, palette.green))
+        local ban = panel_row("Бан")
+        action_button(ban, moderation("Бан 1 день", "ban", 24, palette.red))
+        action_button(ban, moderation("Бан навсегда", "ban", 0, palette.red))
+        local other = panel_row("Ещё")
+        action_button(other, moderation("Разбанить", "unban", 0, palette.green))
+        action_button(other, moderation("Стереть всё", "purge", 0, palette.red))
+    end
+
+    action_button(panel_row(""), "Закрыть", palette.active, close_panel)
 end
 
 local function text_input(placeholder)

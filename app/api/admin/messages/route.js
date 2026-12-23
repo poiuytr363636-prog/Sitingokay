@@ -43,7 +43,7 @@ export async function POST(request) {
   try {
     const body = await request.json();
     if (!Object.hasOwn(public_rooms, body.room)) return NextResponse.json({ error: 'Писать можно только в общие каналы.' }, { status: 400 });
-    await send({ room: body.room, kind: 'global' }, { uid: 0, name: 'admin', display: 'Администратор' }, { text: clean(body.text, 500) });
+    await send({ room: body.room, kind: 'global' }, { uid: 0, name: 'admin', display: 'Администратор', admin: true }, { text: clean(body.text, 500) });
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
     if (error instanceof ChatError) return NextResponse.json({ error: error.message }, { status: error.status });
