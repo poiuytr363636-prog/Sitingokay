@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, KeyRound, LayoutDashboard, LogOut, MessageSquare, Orbit, Users, UsersRound } from 'lucide-react';
+import Snow from './views/snow';
 import Groups from './views/groups';
 import Keys from './views/keys';
 import Messages from './views/messages';
@@ -54,7 +55,7 @@ function Login() {
 
   return <main className="gate">
     <form className="card gate-card" onSubmit={submit}>
-      <span className="planet" aria-hidden="true"><span className="logo"><Orbit size={30} /></span><i /><i /></span>
+      <span className="logo"><Orbit size={24} /></span>
       <h1>Вход в Orbit</h1>
       <p>Панель доступна только администратору.</p>
       <label htmlFor="username">Логин</label>
@@ -81,17 +82,16 @@ function Panel() {
   }
 
   return <div className="shell">
-    <aside className="sidebar">
-      <div className="brand"><span className="logo"><Orbit size={18} /></span>Orbit</div>
+    <header className="topbar">
+      <div className="brand"><span className="logo"><Orbit size={18} /></span><span>Orbit</span></div>
       <nav>{sections.map(({ id, label, icon: Icon }) => <button key={id} className={id === section ? 'nav active' : 'nav'} onClick={() => setSection(id)} aria-current={id === section ? 'page' : undefined}><Icon size={17} /><span>{label}</span></button>)}</nav>
       <button className="nav logout" onClick={logout}><LogOut size={17} /><span>Выйти</span></button>
-    </aside>
-    <main className="content"><View /></main>
+    </header>
+    <main className="content"><div className="panel" key={section}><View /></div></main>
   </div>;
 }
 
 export default function Admin({ ready, missing, signed_in }) {
-  if (!ready) return <Setup missing={missing} />;
-  if (!signed_in) return <Login />;
-  return <Panel />;
+  const view = !ready ? <Setup missing={missing} /> : !signed_in ? <Login /> : <Panel />;
+  return <><Snow />{view}</>;
 }

@@ -20,7 +20,7 @@ export default function Groups() {
   }
 
   return <>
-    <Heading title="Группы" hint="Видны только участникам и вам">
+    <Heading icon={UsersRound} title="Группы" hint="Видны только участникам и вам">
       <button className="button" onClick={reload}><RefreshCw size={15} />Обновить</button>
     </Heading>
     <Notice text={failure || error} />

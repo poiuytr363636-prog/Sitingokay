@@ -29,7 +29,7 @@ export default function Players() {
   }
 
   return <>
-    <Heading title="Игроки" hint="Последние подключения за 3 дня">
+    <Heading icon={Users} title="Игроки" hint="Последние подключения за 3 дня">
       <label className="search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя, ID, IP или страна" aria-label="Поиск игроков" /></label>
       <button className="button" onClick={reload}><RefreshCw size={15} />Обновить</button>
     </Heading>
