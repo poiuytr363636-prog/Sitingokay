@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { activateKey, keysRequired, requireAccess } from '../../../../lib/chat/access';
 import { friendAction, friendList } from '../../../../lib/chat/friends';
 import { createGroup, joinGroup, manageGroup } from '../../../../lib/chat/groups';
 import { downloadConfig, findImage, gifMeta, gifSheet, gifThumbnail, gifVideo, setArt, thumbnail, upload, uploadConfig } from '../../../../lib/chat/media';
@@ -97,7 +98,12 @@ async function handle(request, context) {
     const query = new URL(request.url).searchParams;
     const ip = await admit(request);
     const uid = parseUid(query.get('uid'));
-    if (request.method === 'POST' && Object.hasOwn(authentication, path)) return respond(await authentication[path](uid));
+    if (request.method === 'POST' && path === 'auth/key') return respond(await activateKey(uid, await readBody(request)));
+    if (request.method === 'POST' && Object.hasOwn(authentication, path)) {
+      if (keysRequired()) throw new ChatError('Нужен ключ из Discord.', 401, { auth: 'key' });
+      return respond(await authentication[path](uid));
+    }
+    await requireAccess(uid);
     await authorize(uid, request.headers.get('x-aether-token'));
     if (request.method === 'GET' && Object.hasOwn(binary, path)) {
       const file = await binary[path](query);
