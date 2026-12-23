@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Chat from './chat-client';
 
-export default function Admin({ signedIn }) {
+export default function Admin({ ready, signedIn }) {
   const router = useRouter();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -76,6 +76,8 @@ export default function Admin({ signedIn }) {
     await fetch('/api/admin/logout', { method: 'POST' });
     router.refresh();
   }
+
+  if (!ready) return <main className="admin-login"><section className="modal setup-card"><div className="modal-icon">✳</div><h2>Настройка Orbit</h2><p>Перед первым входом добавьте переменные окружения в настройках проекта Vercel и выполните повторное развёртывание.</p><div className="setup-variables"><strong>Upstash Redis</strong><code>UPSTASH_REDIS_REST_URL</code><code>UPSTASH_REDIS_REST_TOKEN</code><strong>Доступ администратора</strong><code>ADMIN_USERNAME</code><code>ADMIN_PASSWORD</code><strong>Независимые случайные секреты</strong><code>SESSION_SECRET</code><code>DATA_ENCRYPTION_KEY</code><code>CHAT_ACCESS_KEY</code></div><small>Пароль администратора — не менее 16 символов; каждый секрет — не менее 32 случайных символов. Не отправляйте их в чат и не добавляйте в репозиторий. Не меняйте ключ шифрования без сохранения старого: прежние записи станут недоступны.</small></section></main>;
 
   if (!signedIn) return <main className="admin-login"><form className="modal login-card" onSubmit={login}><div className="modal-icon">✳</div><h2>Вход в Orbit</h2><p>Панель доступна только администратору.</p><label htmlFor="username">ЛОГИН</label><input id="username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required /><label htmlFor="password">ПАРОЛЬ</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="primary-button">Войти</button>{error && <p className="admin-error">{error}</p>}</form></main>;
 

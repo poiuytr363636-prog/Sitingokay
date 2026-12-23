@@ -58,7 +58,7 @@ local function refresh_messages()
 
     local success, response = pcall(request_function, { Url = endpoint .. "?playerId=" .. tostring(player.UserId) .. "&name=" .. http:UrlEncode(player.DisplayName), Method = "GET", Headers = { ["X-Orbit-Key"] = access_key.Value } })
     if not success or not response or response.StatusCode ~= 200 then
-        status:SetText(response and response.StatusCode == 401 and "Неверный ключ доступа" or "Не удалось подключиться к чату")
+        status:SetText(response and response.StatusCode == 401 and "Неверный ключ доступа" or response and response.StatusCode == 403 and "Доступ заблокирован" or "Не удалось подключиться к чату")
         return
     end
 
@@ -102,7 +102,7 @@ local function send_message()
     sending = false
 
     if not success or not response or response.StatusCode ~= 201 then
-        status:SetText("Не удалось отправить сообщение")
+        status:SetText(response and response.StatusCode == 401 and "Неверный ключ доступа" or response and response.StatusCode == 403 and "Доступ заблокирован" or "Не удалось отправить сообщение")
         return
     end
 
