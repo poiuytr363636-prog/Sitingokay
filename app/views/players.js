@@ -1,0 +1,48 @@
+'use client';
+
+import { useState } from 'react';
+import { Ban, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
+import { Empty, Heading, Notice, request, useResource } from './shared';
+
+export default function Players() {
+  const [query, setQuery] = useState('');
+  const [failure, setFailure] = useState('');
+  const { data, error, reload } = useResource('/api/admin/visitors', 20000);
+  const ids = (data?.visitors || []).map((visitor) => visitor.playerId).filter(Boolean);
+  const avatars = useResource(ids.length ? `/api/admin/avatars?ids=${[...new Set(ids)].sort().join(',')}` : '/api/admin/avatars?ids=').data?.avatars || {};
+  const needle = query.trim().toLowerCase();
+  const visitors = (data?.visitors || []).filter((visitor) => `${visitor.name} ${visitor.playerId} ${visitor.ip} ${visitor.country}`.toLowerCase().includes(needle));
+
+  async function change_ban(visitor) {
+    const action = visitor.banned ? 'unban' : 'ban';
+    if (action === 'ban' && !window.confirm(`Заблокировать IP ${visitor.ip} на 3 дня?`)) return;
+    setFailure('');
+    try {
+      await request('/api/admin/bans', 'POST', { ip: visitor.ip, action });
+      await reload();
+    } catch (problem) {
+      setFailure(problem.message);
+    }
+  }
+
+  return <>
+    <Heading title="Игроки" hint="Последние подключения за 3 дня">
+      <label className="search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя, ID, IP или страна" aria-label="Поиск игроков" /></label>
+      <button className="button" onClick={reload}><RefreshCw size={15} />Обновить</button>
+    </Heading>
+    <Notice text={failure || error} />
+    {!visitors.length && <Empty icon={Users} text={!data ? 'Загрузка…' : needle ? 'Никого не нашлось' : 'Подключений пока нет'} />}
+    <div className="list">
+      {visitors.map((visitor) => <article className="card row" key={`${visitor.ip}-${visitor.playerId}`}>
+        {avatars[visitor.playerId] ? <img className="avatar" src={avatars[visitor.playerId]} alt="" /> : <span className="avatar">{(visitor.name || '?').slice(0, 1).toUpperCase()}</span>}
+        <div className="row-main">
+          <div className="row-title"><strong>{visitor.name || 'Неизвестный'}</strong>{visitor.online && <span className="badge success">онлайн</span>}{visitor.banned && <span className="badge danger">заблокирован</span>}</div>
+          <span>Roblox ID {visitor.playerId} · {visitor.country || 'страна неизвестна'} · IP {visitor.ip}</span>
+          <span className="muted">{new Date(visitor.seenAt).toLocaleString('ru-RU')} · {visitor.device || 'устройство неизвестно'}</span>
+        </div>
+        <button className={visitor.banned ? 'button' : 'button danger'} onClick={() => change_ban(visitor)}>{visitor.banned ? <ShieldCheck size={15} /> : <Ban size={15} />}{visitor.banned ? 'Разблокировать' : 'Заблокировать'}</button>
+      </article>)}
+    </div>
+    <p className="footnote">Имя и ID присылает сама игра. За одним IP может быть несколько людей.</p>
+  </>;
+}

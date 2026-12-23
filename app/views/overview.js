@@ -1,0 +1,66 @@
+'use client';
+
+import { useState } from 'react';
+import { Check, Copy, Image as ImageIcon, KeyRound, MessageSquare, Radio, Users } from 'lucide-react';
+import { Heading, Notice, useResource } from './shared';
+
+const player_steps = [
+  ['Получить роль', 'Игрок заходит на ваш Discord-сервер и получает роль подписчика.'],
+  ['Нажать Chat Key', 'Бот проверяет роль и выдаёт ключ, который видит только сам игрок. Ключ действует 7 дней.'],
+  ['Запустить скрипт', 'Игрок выполняет строку загрузки в Roblox и вставляет ключ в открывшееся окно.'],
+  ['Общаться', 'Доступны каналы global, russian и english, личные сообщения, друзья и группы до 10 человек.'],
+];
+
+const owner_notes = [
+  ['Сообщения', 'Вы читаете все каналы, личные и групповые переписки, можете удалять и писать в общие каналы.'],
+  ['Игроки', 'Видны имя, ID Roblox, IP, страна и устройство за 3 дня. Отсюда блокируется доступ по IP.'],
+  ['Ключи', 'Один Discord привязывается к одному Roblox. Ключ можно отозвать, а привязку сбросить.'],
+  ['Лимиты', 'Хранится до 1000 сообщений и 10 фото, старые удаляются сами. Данные в базе зашифрованы.'],
+];
+
+export default function Overview() {
+  const { data, error } = useResource('/api/admin/overview', 15000);
+  const [copied, setCopied] = useState(false);
+  const loader = `loadstring(game:HttpGet("${typeof window === 'undefined' ? '' : window.location.origin}/orbit.lua"))()`;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(loader);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  const stats = [
+    [Radio, 'Сейчас онлайн', data?.online],
+    [Users, 'Всего игроков', data?.players],
+    [MessageSquare, 'Сообщений из 1000', data?.messages],
+    [ImageIcon, 'Фото из 10', data?.photos],
+    [KeyRound, 'Получали ключ', data?.holders],
+  ];
+
+  return <>
+    <Heading title="Обзор" hint="Состояние чата и как всё устроено" />
+    <Notice text={error} />
+    {data && !data.keys_enabled && <Notice tone="warning" text="Ключи выключены: чат открыт всем. Добавьте BOT_SECRET в Vercel и сделайте Redeploy." />}
+    <div className="stats">
+      {stats.map(([Icon, label, value]) => <div className="card stat" key={label}><Icon size={18} /><strong>{value ?? '—'}</strong><span>{label}</span></div>)}
+    </div>
+    <section className="card">
+      <h2>Строка для игроков</h2>
+      <div className="loader"><code>{loader}</code><button className="button primary" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Скопировано' : 'Копировать'}</button></div>
+    </section>
+    <div className="columns">
+      <section className="card">
+        <h2>Путь игрока</h2>
+        <ol className="steps">{player_steps.map(([title, text]) => <li key={title}><strong>{title}</strong><p>{text}</p></li>)}</ol>
+      </section>
+      <section className="card">
+        <h2>Что можете вы</h2>
+        <dl className="notes">{owner_notes.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
+      </section>
+    </div>
+  </>;
+}
