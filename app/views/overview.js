@@ -28,7 +28,21 @@ const owner_notes = [
   ['Ключи', 'Один Discord привязывается к одному Roblox. Ключ можно выдать, отозвать, а привязку сбросить.'],
   ['Защита', 'Антиспам: не больше 5 сообщений за 10 секунд, повторы отклоняются, за упорный спам автомут на 5 минут. Поток запросов с одного IP отсекается.'],
   ['Админ в игре', 'Discord ID из переменной ADMIN_DISCORD_IDS получают в чате кнопки удаления, мута и бана.'],
-  ['Лимиты', 'Хранится до 1000 сообщений и 10 фото, старые удаляются сами. Данные в базе зашифрованы.'],
+  ['Лимиты', 'На каждого игрока до 1000 сообщений и 10 фото, его старые удаляются сами. Всё хранится 30 дней.'],
+];
+
+const helper_steps = [
+  ['Создать ключ', 'Откройте «Ключи», нажмите «Создать ключ» и выберите срок.'],
+  ['Отдать игроку', 'Отправьте игроку строку загрузки и его ключ.'],
+  ['Игрок входит', 'После ввода ключа в разделе «Ключи» появятся его Roblox ID, ник, IP и устройство.'],
+  ['Следить за порядком', 'В «Сообщениях» и «Игроках» можно удалять сообщения, выдавать мут и бан.'],
+];
+
+const helper_notes = [
+  ['Ваш чат', 'Игроки, сообщения и ключи отдельные, другие помощники их не видят.'],
+  ['Что видно', 'Только общие каналы. Личные сообщения и группы вам недоступны.'],
+  ['Лимиты', 'На каждого игрока до 1000 сообщений и 10 фото, его старые удаляются сами. Всё хранится 30 дней.'],
+  ['Личные данные', 'IP и устройства игроков никому не передавайте.'],
 ];
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -102,8 +116,8 @@ export default function Overview({ helper }) {
     <p className="now">
       <span><b>{data?.online ?? '—'}</b> сейчас онлайн</span>
       <span><b>{data?.players ?? '—'}</b> всего игроков</span>
-      <span><b>{data?.messages ?? '—'}</b> / 1000 сообщений</span>
-      <span><b>{data?.photos ?? '—'}</b> / 10 фото</span>
+      <span><b>{data?.messages ?? '—'}</b> / {data?.limits.messages ?? '—'} сообщений</span>
+      <span><b>{data?.photos ?? '—'}</b> / {data?.limits.photos ?? '—'} фото</span>
       <span><b>{data?.holders ?? '—'}</b> получали ключ</span>
     </p>
     <div className="stats">
@@ -130,12 +144,12 @@ export default function Overview({ helper }) {
       <p className="muted">Чат загружается скрытым, а кнопка в вашем меню открывает и закрывает его. Right Shift тоже работает.</p>
       <pre className="snippet">{`getgenv().OrbitHidden = true\nlocal chat = ${loader}\n\n-- в обработчике кнопки вашей гуишки:\nchat:Toggle()`}</pre>
     </section>
-    {!helper && data && !data.space && <details className="card">
-      <summary>Как всё работает</summary>
+    <details className="card" open={helper}>
+      <summary>{helper ? 'С чего начать' : 'Как всё работает'}</summary>
       <div className="columns">
-        <ol className="steps">{player_steps.map(([title, text]) => <li key={title}><strong>{title}</strong><p>{text}</p></li>)}</ol>
-        <dl className="notes">{owner_notes.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
+        <ol className="steps">{(helper ? helper_steps : player_steps).map(([title, text]) => <li key={title}><strong>{title}</strong><p>{text}</p></li>)}</ol>
+        <dl className="notes">{(helper ? helper_notes : owner_notes).map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
       </div>
-    </details>}
+    </details>
   </>;
 }
