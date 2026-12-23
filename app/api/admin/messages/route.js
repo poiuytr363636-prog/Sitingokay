@@ -1,18 +1,36 @@
 import { NextResponse } from 'next/server';
-import { authenticated, redis } from '../../../../lib/security';
+import { history, remove } from '../../../../lib/chat/messages';
+import { ChatError } from '../../../../lib/chat/store';
+import { authenticated, sameOrigin } from '../../../../lib/security';
+
+export const dynamic = 'force-dynamic';
+
+function validRoom(room) {
+  return typeof room === 'string' && /^(global|dm:\d{1,16}\|\d{1,16}|grp:[0-9a-f]{12})$/.test(room);
+}
+
+export async function GET(request) {
+  if (!authenticated(request)) return NextResponse.json({ error: 'Нет доступа.' }, { status: 401 });
+  const room = new URL(request.url).searchParams.get('room');
+  if (!validRoom(room)) return NextResponse.json({ error: 'Неверная комната.' }, { status: 400 });
+  try {
+    const { messages } = await history(room, -1, 1000);
+    return NextResponse.json({ messages }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch {
+    return NextResponse.json({ error: 'Не удалось загрузить сообщения.' }, { status: 503 });
+  }
+}
 
 export async function DELETE(request) {
   if (!authenticated(request)) return NextResponse.json({ error: 'Нет доступа.' }, { status: 401 });
-  if (request.headers.get('origin') !== new URL(request.url).origin) return NextResponse.json({ error: 'Недопустимый источник.' }, { status: 403 });
+  if (!sameOrigin(request)) return NextResponse.json({ error: 'Недопустимый источник.' }, { status: 403 });
   try {
-    const raw = await request.text();
-    if (raw.length > 256) return NextResponse.json({ error: 'Неверный запрос.' }, { status: 400 });
-    const { id } = JSON.parse(raw);
-    if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
-      return NextResponse.json({ error: 'Неверный идентификатор.' }, { status: 400 });
-    await redis([['DEL', `orbit:secure:message:${id}`], ['ZREM', 'orbit:secure:index', id]]);
+    const { room, id } = await request.json();
+    if (!validRoom(room) || !Number.isSafeInteger(id)) return NextResponse.json({ error: 'Неверный запрос.' }, { status: 400 });
+    await remove(room, id);
     return NextResponse.json({ ok: true });
-  } catch {
+  } catch (error) {
+    if (error instanceof ChatError) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: 'Не удалось удалить сообщение.' }, { status: 503 });
   }
 }
