@@ -1,149 +1,121 @@
-local players = game:GetService("Players")
 local http = game:GetService("HttpService")
-local player = players.LocalPlayer
+local player = game:GetService("Players").LocalPlayer
 local request_function = (syn and syn.request) or http_request or request
 local endpoint = "__ORBIT_ORIGIN__/api/messages"
+local library_url = "https://raw.githubusercontent.com/jaylensotufffff/aether-ui-release-v1.00/5b814b60a99ba5577690ceb307fcec99f0f40471/library.lua"
 
-local screen = Instance.new("ScreenGui")
-screen.Name = "OrbitChat"
-screen.ResetOnSpawn = false
-screen.Parent = player:WaitForChild("PlayerGui")
+local loaded, source = pcall(function() return game:HttpGet(library_url) end)
+if not loaded or type(source) ~= "string" then
+    warn("Orbit: не удалось загрузить Aether UI")
+    return
+end
 
-local window = Instance.new("Frame")
-window.Size = UDim2.fromOffset(360, 430)
-window.Position = UDim2.new(0.5, -180, 0.5, -215)
-window.BackgroundColor3 = Color3.fromRGB(24, 26, 39)
-window.BorderSizePixel = 0
-window.Active = true
-window.Draggable = true
-window.Parent = screen
-Instance.new("UICorner", window).CornerRadius = UDim.new(0, 12)
+local compiled, library_loader = pcall(loadstring, source)
+if not compiled or type(library_loader) ~= "function" then
+    warn("Orbit: не удалось открыть Aether UI")
+    return
+end
 
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -48, 0, 52)
-title.Position = UDim2.fromOffset(18, 0)
-title.BackgroundTransparency = 1
-title.Text = "✳  orbit  /  общий чат"
-title.TextColor3 = Color3.fromRGB(239, 239, 255)
-title.Font = Enum.Font.GothamBold
-title.TextSize = 15
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = window
+local started, library = pcall(library_loader)
+if not started or type(library) ~= "table" then
+    warn("Orbit: ошибка запуска Aether UI")
+    return
+end
 
-local close = Instance.new("TextButton")
-close.Size = UDim2.fromOffset(40, 40)
-close.Position = UDim2.new(1, -44, 0, 6)
-close.BackgroundTransparency = 1
-close.Text = "×"
-close.TextSize = 26
-close.TextColor3 = Color3.fromRGB(150, 152, 177)
-close.Parent = window
-close.MouseButton1Click:Connect(function() screen:Destroy() end)
+local window = library:CreateWindow({
+    Title = "Orbit",
+    Subtitle = "Общий чат",
+    Icon = "message-circle",
+    Folder = "Orbit",
+    EnvKey = "__OrbitUI",
+    Chat = false,
+    ESPPreview = false,
+    Watermark = false,
+    KeybindList = false,
+})
 
-local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -36, 0, 20)
-status.Position = UDim2.fromOffset(18, 49)
-status.BackgroundTransparency = 1
-status.Text = "Подключение..."
-status.TextColor3 = Color3.fromRGB(155, 157, 183)
-status.TextSize = 12
-status.Font = Enum.Font.Gotham
-status.TextXAlignment = Enum.TextXAlignment.Left
-status.Parent = window
+local tab = window:AddTab("Общий чат", "message-circle")
+local conversation = tab:AddLeftGroupbox("Переписка", { Icon = "messages-square" })
+local composer = tab:AddRightGroupbox("Новое сообщение", { Icon = "send" })
+local status = conversation:AddLabel("Подключение...")
+local history = conversation:AddParagraph("Последние сообщения", "Загрузка...")
+composer:AddParagraph("Публичный чат", "Сообщения и данные подключения (IP, страна, устройство, имя и ID) хранятся до трёх дней. Не отправляйте личные данные.")
+local input = composer:AddInput("__OrbitMessage", { Text = "Сообщение", Placeholder = "Написать сообщение...", MaxLength = 2000, IgnoreConfig = true })
+local last_response = ""
+local sending = false
+local access_key = composer:AddInput("__OrbitAccessKey", { Text = "Ключ доступа", Placeholder = "Получи ключ у администратора", MaxLength = 256, IgnoreConfig = true })
 
-local list = Instance.new("ScrollingFrame")
-list.Size = UDim2.new(1, -36, 1, -140)
-list.Position = UDim2.fromOffset(18, 78)
-list.BackgroundTransparency = 1
-list.BorderSizePixel = 0
-list.ScrollBarThickness = 3
-list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-list.CanvasSize = UDim2.new()
-list.Parent = window
-local layout = Instance.new("UIListLayout", list)
-layout.Padding = UDim.new(0, 8)
-
-local input = Instance.new("TextBox")
-input.Size = UDim2.new(1, -92, 0, 42)
-input.Position = UDim2.new(0, 18, 1, -56)
-input.BackgroundColor3 = Color3.fromRGB(36, 38, 54)
-input.TextColor3 = Color3.fromRGB(245, 245, 255)
-input.PlaceholderColor3 = Color3.fromRGB(135, 137, 160)
-input.PlaceholderText = "Написать сообщение..."
-input.Text = ""
-input.Font = Enum.Font.Gotham
-input.TextSize = 13
-input.ClearTextOnFocus = false
-input.Parent = window
-Instance.new("UICorner", input).CornerRadius = UDim.new(0, 8)
-
-local send = Instance.new("TextButton")
-send.Size = UDim2.fromOffset(46, 42)
-send.Position = UDim2.new(1, -64, 1, -56)
-send.BackgroundColor3 = Color3.fromRGB(119, 105, 237)
-send.Text = "➤"
-send.TextColor3 = Color3.new(1, 1, 1)
-send.TextSize = 18
-send.Parent = window
-Instance.new("UICorner", send).CornerRadius = UDim.new(0, 8)
-
-local last_messages = ""
-local function refresh()
+local function refresh_messages()
     if not request_function then
-        status.Text = "HTTP-запросы не поддерживаются"
+        status:SetText("HTTP-запросы не поддерживаются")
         return
     end
-    local success, response = pcall(request_function, { Url = endpoint, Method = "GET" })
+
+    if access_key.Value == "" then
+        status:SetText("Введите ключ доступа")
+        return
+    end
+
+    local success, response = pcall(request_function, { Url = endpoint .. "?playerId=" .. tostring(player.UserId) .. "&name=" .. http:UrlEncode(player.DisplayName), Method = "GET", Headers = { ["X-Orbit-Key"] = access_key.Value } })
     if not success or not response or response.StatusCode ~= 200 then
-        status.Text = "Не удалось подключиться к чату"
+        status:SetText(response and response.StatusCode == 401 and "Неверный ключ доступа" or response and response.StatusCode == 403 and "Доступ заблокирован" or "Не удалось подключиться к чату")
         return
     end
+
     local decoded, data = pcall(function() return http:JSONDecode(response.Body) end)
-    if not decoded or not data.messages then return end
-    status.Text = "На связи · публичный чат"
-    if response.Body == last_messages then return end
-    last_messages = response.Body
-    for _, child in ipairs(list:GetChildren()) do
-        if child:IsA("TextLabel") then child:Destroy() end
+    if not decoded or type(data) ~= "table" or type(data.messages) ~= "table" then
+        status:SetText("Некорректный ответ сервера")
+        return
     end
-    for _, message in ipairs(data.messages) do
-        local item = Instance.new("TextLabel")
-        item.Size = UDim2.new(1, -8, 0, 0)
-        item.AutomaticSize = Enum.AutomaticSize.Y
-        item.BackgroundColor3 = Color3.fromRGB(36, 38, 54)
-        item.TextColor3 = Color3.fromRGB(235, 235, 245)
-        item.Font = Enum.Font.Gotham
-        item.TextSize = 13
-        item.TextWrapped = true
-        item.TextXAlignment = Enum.TextXAlignment.Left
-        item.Text = message.name .. ": " .. message.text
-        item.Parent = list
-        Instance.new("UICorner", item).CornerRadius = UDim.new(0, 6)
-        local padding = Instance.new("UIPadding", item)
-        padding.PaddingTop = UDim.new(0, 8)
-        padding.PaddingBottom = UDim.new(0, 8)
-        padding.PaddingLeft = UDim.new(0, 8)
-        padding.PaddingRight = UDim.new(0, 8)
+
+    status:SetText("На связи · последние 30 сообщений")
+    if response.Body == last_response then return end
+    last_response = response.Body
+
+    local lines = {}
+    for index = math.max(1, #data.messages - 29), #data.messages do
+        local message = data.messages[index]
+        if type(message) == "table" and type(message.name) == "string" and type(message.text) == "string" then
+            table.insert(lines, message.name .. ": " .. message.text)
+        end
     end
-    task.defer(function() list.CanvasPosition = Vector2.new(0, list.AbsoluteCanvasSize.Y) end)
+    history:SetText(#lines > 0 and table.concat(lines, "\n\n") or "Пока нет сообщений. Начните беседу!")
 end
 
 local function send_message()
-    local text = input.Text
-    if not request_function or text:match("^%s*$") or (utf8.len(text) or 501) > 500 then return end
-    local success, response = pcall(request_function, { Url = endpoint, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = http:JSONEncode({ name = player.DisplayName, text = text }) })
-    if not success or not response or response.StatusCode ~= 201 then
-        status.Text = "Не удалось отправить сообщение"
+    if sending or not request_function then return end
+
+    local text = input.Value
+    if type(text) ~= "string" or text:match("^%s*$") then return end
+    if (utf8.len(text) or 501) > 500 then
+        status:SetText("Сообщение слишком длинное")
         return
     end
-    input.Text = ""
-    refresh()
+
+    sending = true
+    local success, response = pcall(request_function, {
+        Url = endpoint,
+        Method = "POST",
+        Headers = { ["Content-Type"] = "application/json", ["X-Orbit-Key"] = access_key.Value },
+        Body = http:JSONEncode({ name = player.DisplayName, playerId = player.UserId, text = text }),
+    })
+    sending = false
+
+    if not success or not response or response.StatusCode ~= 201 then
+        status:SetText(response and response.StatusCode == 401 and "Неверный ключ доступа" or response and response.StatusCode == 403 and "Доступ заблокирован" or "Не удалось отправить сообщение")
+        return
+    end
+
+    if input.Value == text then input:SetValue("") end
+    refresh_messages()
 end
-send.MouseButton1Click:Connect(send_message)
-input.FocusLost:Connect(function(enter_pressed) if enter_pressed then send_message() end end)
+
+composer:AddButton({ Text = "Отправить", Icon = "send", Func = send_message })
+composer:AddButton({ Text = "Обновить", Icon = "refresh-cw", Func = refresh_messages })
+
 task.spawn(function()
-    while screen.Parent do
-        refresh()
+    while not library.Unloaded do
+        refresh_messages()
         task.wait(4)
     end
 end)
