@@ -3,12 +3,15 @@
 Buttons on the key panel (posted by an admin with /panel):
   Get Key      issue a Soteria Oracle key valid for 24 hours, or return the live one
   Key Status   show how long your current key is still valid, without revealing it
+
+The chat panel (posted with /chatpanel) is separate and has its own button:
   Chat Key     issue a 7 day key for the Roblox chat to members with the subscriber role
 
 Admin slash commands (Discord user IDs listed in ADMIN_IDS):
   /panel       post the key panel with buttons in the current channel
   /keyinfo     show a user's key expiry (never the key itself)
   /resetuser   forget a user's stored key so they can get a new one
+  /chatpanel   post the chat key panel in the current channel
   /chatreset   remove a user's chat key and unlink their Roblox account
 
 Chat keys need BOT_SECRET (the same value as on the site). CHAT_SITE_URL and CHAT_ROLE_ID are optional.
@@ -50,9 +53,11 @@ PANEL_TEXT = (
     "**3.** Paste the key into the script.\n\n"
     "Press **Key Status** to see how much time is left."
 )
+chat_panel_title = "Project Monterey: Chat Key"
 chat_panel_text = (
-    "\n\n**Chat Key** opens the Roblox chat for **7 days**. It needs the subscriber role "
-    "and works with one Roblox account."
+    "**1.** You need the subscriber role on this server.\n"
+    "**2.** Press **Chat Key**. Only you can see the reply.\n"
+    "**3.** Paste the key into the chat window in Roblox. It works for **7 days** and for one Roblox account."
 )
 MSG_ADMIN_ONLY = "This command is for administrators only."
 MSG_NO_PANEL_CHANNEL = "The panel cannot be posted in this channel."
@@ -351,8 +356,6 @@ class PanelView(discord.ui.View):
     def __init__(self, bot: "KeyBot") -> None:
         super().__init__(timeout=None)
         self.bot = bot
-        if not bot.cfg.bot_secret:
-            self.remove_item(self.chat_key)
 
     @discord.ui.button(label="Get Key", style=discord.ButtonStyle.success, custom_id="monterey:get_key")
     async def get_key(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -361,6 +364,14 @@ class PanelView(discord.ui.View):
     @discord.ui.button(label="Key Status", style=discord.ButtonStyle.secondary, custom_id="monterey:key_status")
     async def key_status(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await self.bot.handle_keystatus(interaction)
+
+
+class ChatKeyView(discord.ui.View):
+    """The single button of the chat panel, independent from the Soteria key panel."""
+
+    def __init__(self, bot: "KeyBot") -> None:
+        super().__init__(timeout=None)
+        self.bot = bot
 
     @discord.ui.button(label="Chat Key", style=discord.ButtonStyle.primary, custom_id="monterey:chat_key")
     async def chat_key(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -402,6 +413,11 @@ class KeyBot(discord.Client):
         ) -> None:
             await self.handle_genkey(interaction, hours)
 
+        @self.tree.command(name="chatpanel", description="[Admin] Post the chat key panel in this channel")
+        @app_commands.default_permissions(administrator=True)
+        async def chatpanel_command(interaction: discord.Interaction) -> None:
+            await self.handle_chat_panel(interaction)
+
         @self.tree.command(name="chatreset", description="[Admin] Remove a user's chat key and Roblox link")
         @app_commands.default_permissions(administrator=True)
         @app_commands.describe(user="The user to reset")
@@ -411,6 +427,7 @@ class KeyBot(discord.Client):
     async def setup_hook(self) -> None:
         self.session = aiohttp.ClientSession()
         self.add_view(PanelView(self))
+        self.add_view(ChatKeyView(self))
         if self.cfg.guild_id:
             guild = discord.Object(id=self.cfg.guild_id)
             self.tree.copy_global_to(guild=guild)
@@ -455,8 +472,7 @@ class KeyBot(discord.Client):
         if not isinstance(channel, discord.abc.Messageable):
             await interaction.response.send_message(MSG_NO_PANEL_CHANNEL, ephemeral=True)
             return
-        description = PANEL_TEXT + chat_panel_text if self.cfg.bot_secret else PANEL_TEXT
-        embed = discord.Embed(title=PANEL_TITLE, description=description, color=discord.Color.purple())
+        embed = discord.Embed(title=PANEL_TITLE, description=PANEL_TEXT, color=discord.Color.purple())
         await channel.send(embed=embed, view=PanelView(self))
         await interaction.response.send_message(MSG_PANEL_POSTED, ephemeral=True)
 
@@ -569,6 +585,20 @@ class KeyBot(discord.Client):
         except ChatKeyError as exc:
             message = f"Could not get a chat key: {exc}. Try again later."
         await interaction.followup.send(message, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    async def handle_chat_panel(self, interaction: discord.Interaction) -> None:
+        if await self._deny_if_not_admin(interaction):
+            return
+        channel = interaction.channel
+        if not self.cfg.bot_secret:
+            await interaction.response.send_message("Set BOT_SECRET in .env first.", ephemeral=True)
+            return
+        if not isinstance(channel, discord.abc.Messageable):
+            await interaction.response.send_message(MSG_NO_PANEL_CHANNEL, ephemeral=True)
+            return
+        embed = discord.Embed(title=chat_panel_title, description=chat_panel_text, color=discord.Color.blurple())
+        await channel.send(embed=embed, view=ChatKeyView(self))
+        await interaction.response.send_message(MSG_PANEL_POSTED, ephemeral=True)
 
     async def handle_chat_reset(self, interaction: discord.Interaction, user: discord.User) -> None:
         if await self._deny_if_not_admin(interaction):
