@@ -1,86 +1,82 @@
 import { NextResponse } from 'next/server';
+import { authenticated, clientIp, configured, decrypt, encrypt, ipKey, matches, redis, retention } from '../../../lib/security';
 
 export const dynamic = 'force-dynamic';
-
-const retention_seconds = 3 * 24 * 60 * 60;
-const message_limit = 100;
-const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store' };
+const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Orbit-Key', 'Cache-Control': 'no-store' };
 
 function respond(body, status = 200) {
   return NextResponse.json(body, { status, headers });
 }
 
-async function redis(commands) {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+async function inspect(request) {
+  if (!configured()) return { error: 'Чат не настроен.', status: 503 };
+  const ip = clientIp(request);
+  if (!ip) return { error: 'Не удалось проверить подключение.', status: 503 };
+  const key = ipKey(ip);
+  const minute = Math.floor(Date.now() / 60000);
+  const [banned, count] = await redis([['GET', `orbit:ban:${key}`], ['INCR', `orbit:rate:${key}:${minute}`], ['EXPIRE', `orbit:rate:${key}:${minute}`, 120, 'NX'], ['DEL', 'orbit:messages']]);
+  if (banned) return { error: 'Доступ заблокирован.', status: 403 };
+  if (count > 90) return { error: 'Слишком много запросов.', status: 429 };
+  const supplied = request.headers.get('x-orbit-key') || '';
+  if (!authenticated(request) && !matches(supplied, process.env.CHAT_ACCESS_KEY)) return { error: 'Неверный ключ чата.', status: 401 };
+  return { ip };
+}
 
-  if (!url || !token)
-    throw new Error('Хранилище не подключено');
-
-  const response = await fetch(`${url.replace(/\/$/, '')}/pipeline`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(commands),
-    cache: 'no-store',
-  });
-  const data = await response.json();
-
-  if (!response.ok || !Array.isArray(data) || data.some((item) => item.error))
-    throw new Error('Ошибка хранилища');
-
-  return data.map((item) => item.result);
+async function record(request, ip, name, player_id) {
+  const now = Date.now();
+  const id = ipKey(`${ip}:${player_id || 'unknown'}`);
+  const country = request.headers.get('x-vercel-ip-country') || '';
+  const visitor = { ip, name: name.slice(0, 24), playerId: player_id, country: country.slice(0, 8), device: (request.headers.get('user-agent') || '').slice(0, 200), seenAt: new Date(now).toISOString() };
+  await redis([
+    ['SET', `orbit:visitor:${id}`, encrypt(visitor), 'EXAT', Math.floor(now / 1000) + retention],
+    ['ZADD', 'orbit:visitors:index', now, id],
+    ['ZREMRANGEBYSCORE', 'orbit:visitors:index', '-inf', now - retention * 1000],
+    ['EXPIRE', 'orbit:visitors:index', retention],
+  ]);
 }
 
 export function OPTIONS() {
   return new Response(null, { status: 204, headers });
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const access = await inspect(request);
+    if (access.error) return respond({ error: access.error }, access.status);
+    const url = new URL(request.url);
+    const player_id = /^\d{1,20}$/.test(url.searchParams.get('playerId') || '') ? url.searchParams.get('playerId') : '';
+    await record(request, access.ip, (url.searchParams.get('name') || '').slice(0, 24), player_id);
     const now = Date.now();
-    const results = await redis([
-      ['DEL', 'orbit:messages'],
-      ['ZREMRANGEBYSCORE', 'orbit:message_index', '-inf', now - retention_seconds * 1000],
-      ['ZREVRANGEBYSCORE', 'orbit:message_index', '+inf', now - retention_seconds * 1000, 'LIMIT', 0, message_limit],
-    ]);
-    const identifiers = results[2];
-
-    if (!identifiers.length)
-      return respond({ messages: [] });
-
-    const values = await redis([['MGET', ...identifiers.map((id) => `orbit:message:${id}`)]]);
-    const messages = values[0].filter(Boolean).map((item) => typeof item === 'string' ? JSON.parse(item) : item).filter((message) => Date.parse(message.createdAt) > Date.now() - retention_seconds * 1000).reverse();
-    return respond({ messages });
+    const [, ids] = await redis([['ZREMRANGEBYSCORE', 'orbit:secure:index', '-inf', now - retention * 1000], ['ZREVRANGEBYSCORE', 'orbit:secure:index', '+inf', now - retention * 1000, 'LIMIT', 0, 100]]);
+    if (!ids.length) return respond({ messages: [] });
+    const [values] = await redis([['MGET', ...ids.map((id) => `orbit:secure:message:${id}`)]]);
+    return respond({ messages: values.filter(Boolean).map(decrypt).filter((message) => Date.parse(message.createdAt) > Date.now() - retention * 1000).reverse() });
   } catch {
-    return respond({ error: 'Чат пока недоступен. Подключите хранилище в настройках проекта.' }, 503);
+    return respond({ error: 'Чат пока недоступен.' }, 503);
   }
 }
 
 export async function POST(request) {
   try {
-    if (Number(request.headers.get('content-length')) > 4096)
-      return respond({ error: 'Сообщение слишком большое.' }, 413);
-
+    const access = await inspect(request);
+    if (access.error) return respond({ error: access.error }, access.status);
+    if (Number(request.headers.get('content-length')) > 4096) return respond({ error: 'Сообщение слишком большое.' }, 413);
     const raw = await request.text();
-    if (new TextEncoder().encode(raw).length > 4096)
-      return respond({ error: 'Сообщение слишком большое.' }, 413);
-
+    if (new TextEncoder().encode(raw).length > 4096) return respond({ error: 'Сообщение слишком большое.' }, 413);
     let body;
     try { body = JSON.parse(raw); } catch { return respond({ error: 'Некорректный JSON.' }, 400); }
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 24) : '';
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-
-    if (!name || !text || text.length > 500)
-      return respond({ error: 'Укажите имя и сообщение до 500 символов.' }, 400);
-
+    if (!name || !text || text.length > 500) return respond({ error: 'Укажите имя и сообщение до 500 символов.' }, 400);
+    const player_id = /^\d{1,20}$/.test(String(body.playerId || '')) ? String(body.playerId) : '';
     const now = Date.now();
     const message = { id: crypto.randomUUID(), name, text, createdAt: new Date(now).toISOString() };
+    await record(request, access.ip, name, player_id);
     await redis([
-      ['DEL', 'orbit:messages'],
-      ['SET', `orbit:message:${message.id}`, JSON.stringify(message), 'EXAT', Math.floor(now / 1000) + retention_seconds],
-      ['ZADD', 'orbit:message_index', now, message.id],
-      ['ZREMRANGEBYSCORE', 'orbit:message_index', '-inf', now - retention_seconds * 1000],
-      ['EXPIRE', 'orbit:message_index', retention_seconds],
+      ['SET', `orbit:secure:message:${message.id}`, encrypt(message), 'EXAT', Math.floor(now / 1000) + retention],
+      ['ZADD', 'orbit:secure:index', now, message.id],
+      ['ZREMRANGEBYSCORE', 'orbit:secure:index', '-inf', now - retention * 1000],
+      ['EXPIRE', 'orbit:secure:index', retention],
     ]);
     return respond({ message }, 201);
   } catch {
