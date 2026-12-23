@@ -1261,23 +1261,44 @@ function open_message_menu(channel_id, event)
     end
 
     if is_admin and not own then
-        local function moderation(title, action, hours, color)
+        local function punish(title, action, minutes)
+            if not perform("admin/" .. action, { uid = event.uid, minutes = minutes }) then return end
+            notify(channel_id, "Готово: " .. title .. " — " .. event.display, palette.green)
+            close_panel()
+        end
+        local function moderation(title, action, minutes, color)
             return title, color, function()
-                if not perform("admin/" .. action, { uid = event.uid, hours = hours }) then return end
-                notify(channel_id, "Готово: " .. title .. " — " .. event.display, palette.green)
-                close_panel()
+                punish(title, action, minutes)
             end
         end
         panel_row("Администратор", palette.text_muted)
         local mute = panel_row("Мут")
-        action_button(mute, moderation("Мут 1 час", "mute", 1, palette.active))
-        action_button(mute, moderation("Снять мут", "unmute", 0, palette.green))
+        action_button(mute, moderation("Мут 10 мин", "mute", 10, palette.active))
+        action_button(mute, moderation("Мут 1 час", "mute", 60, palette.active))
+        local longer = panel_row("")
+        action_button(longer, moderation("Мут 1 день", "mute", 1440, palette.active))
+        action_button(longer, moderation("Снять мут", "unmute", 0, palette.green))
         local ban = panel_row("Бан")
-        action_button(ban, moderation("Бан 1 день", "ban", 24, palette.red))
-        action_button(ban, moderation("Бан навсегда", "ban", 0, palette.red))
-        local other = panel_row("Ещё")
-        action_button(other, moderation("Разбанить", "unban", 0, palette.green))
-        action_button(other, moderation("Стереть всё", "purge", 0, palette.red))
+        action_button(ban, moderation("Бан 1 день", "ban", 1440, palette.red))
+        action_button(ban, moderation("Бан 7 дней", "ban", 10080, palette.red))
+        local forever = panel_row("")
+        action_button(forever, moderation("Бан навсегда", "ban", 0, palette.red))
+        action_button(forever, moderation("Разбанить", "unban", 0, palette.green))
+
+        row_order += 1
+        local term = create("TextBox", panel_list, { BackgroundColor3 = palette.input, Size = UDim2.new(1, -8, 0, 34), LayoutOrder = row_order, Text = "", PlaceholderText = "Свой срок в минутах", PlaceholderColor3 = palette.text_muted, TextColor3 = palette.text, TextSize = 13, ClearTextOnFocus = false, ZIndex = 11 })
+        round(term, 8)
+        local function custom(title, action)
+            return title, palette.blurple, function()
+                local minutes = math.floor(tonumber(term.Text) or 0)
+                if minutes < 1 then return notify(channel_id, "Впишите число минут.", palette.amber) end
+                punish(title .. " на " .. minutes .. " мин", action, minutes)
+            end
+        end
+        local own_term = panel_row("Свой срок")
+        action_button(own_term, custom("Мут", "mute"))
+        action_button(own_term, custom("Бан", "ban"))
+        action_button(panel_row("Ещё"), moderation("Стереть всё", "purge", 0, palette.red))
     end
 
     action_button(panel_row(""), "Закрыть", palette.active, close_panel)

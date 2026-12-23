@@ -22,12 +22,12 @@ async function get(request, session) {
 
 async function post(request, session) {
   try {
-    const { uid, action, type, hours = 0 } = await request.json();
+    const { uid, action, type, minutes = 0 } = await request.json();
     if (!Number.isSafeInteger(uid) || uid <= 0) return respond({ error: 'Неверный игрок.' }, 400);
     if (action === 'purge') return respond({ removed: await purge(uid, session.helper ? public_rooms : null) });
-    if (!['punish', 'pardon'].includes(action) || !['mute', 'ban'].includes(type) || !Number.isInteger(hours) || hours < 0 || hours > 8760) return respond({ error: 'Неверный запрос.' }, 400);
+    if (!['punish', 'pardon'].includes(action) || !['mute', 'ban'].includes(type) || !Number.isInteger(minutes) || minutes < 0 || minutes > 525600) return respond({ error: 'Неверный запрос.' }, 400);
     if (action === 'punish' && await isAdmin(uid)) return respond({ error: 'Это администратор, наказать его нельзя.' }, 403);
-    await (action === 'punish' ? punish(uid, type, hours) : pardon(uid, type));
+    await (action === 'punish' ? punish(uid, type, minutes * 60, 'seconds') : pardon(uid, type));
     return respond(await sanctions(uid));
   } catch {
     return respond({ error: 'Не удалось выполнить действие.' }, 503);
