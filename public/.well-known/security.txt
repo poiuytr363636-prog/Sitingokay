@@ -1,0 +1,5 @@
+Contact: https://github.com/poiuytr363636-prog/Sitingokay/issues
+Expires: 2027-12-31T00:00:00.000Z
+Preferred-Languages: ru, en
+Canonical: https://project-monterey.vercel.app/.well-known/security.txt
+Policy: https://github.com/poiuytr363636-prog/Sitingokay#readme
