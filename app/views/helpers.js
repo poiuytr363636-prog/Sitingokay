@@ -26,7 +26,8 @@ export default function Helpers({ onHelpers, onView }) {
   }
 
   return <>
-    <Heading icon={UserCog} title="Помощники" hint="У каждого свой отдельный чат, игроки и ключи">
+    <Heading icon={UserCog} title="Помощники" hint="У каждого свой отдельный чат, игроки и ключи. Своя гуишка — через SDK">
+      <a className="button" href="/docs" target="_blank" rel="noreferrer">API и SDK</a>
       <button className="button" onClick={reload}><RefreshCw size={14} />Обновить</button>
     </Heading>
     <Notice text={failure || error} />
@@ -51,6 +52,10 @@ export default function Helpers({ onHelpers, onView }) {
         <div className="row-actions">
           <button className="button compact" onClick={() => onView(helper.id)}>Открыть чат</button>
           <CopyButton value={`loadstring(game:HttpGet("${origin}/api/${helper.id}"))()`} label="Копировать строку" />
+          <CopyButton value={`local Orbit = loadstring(game:HttpGet("${origin}/api/${helper.id}/sdk.lua"))()
+local chat = Orbit.connect()
+chat:OnMessage(function(message) print(message.name, message.text) end)
+chat:Start()`} label="Копировать SDK" />
           <button className="button compact" onClick={() => run({ action: 'renew', id: helper.id }, 'Выдать новый ключ? Старый перестанет работать.')}>Новый ключ</button>
           <button className="button danger compact" onClick={() => run({ action: 'delete', id: helper.id }, `Удалить помощника ${helper.name}? Его чат сразу перестанет работать.`)}>Удалить</button>
         </div>

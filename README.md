@@ -6,6 +6,18 @@
 loadstring(game:HttpGet("https://ваш-домен/orbit.lua"))()
 ```
 
+Наша гуишка необязательна: тот же чат можно подключить к своему скрипту через SDK и нарисовать свой интерфейс.
+
+```lua
+local Orbit = loadstring(game:HttpGet("https://ваш-домен/orbit-sdk.lua"))()
+local chat = Orbit.connect({ key = "orbit-…" })
+chat:OnMessage(function(message) print(message.name, message.text) end)
+chat:Start()
+chat:Send("привет")
+```
+
+Адрес для чата помощника — `https://ваш-домен/api/1234567/sdk.lua`. Методы, HTTP-эндпоинты и ограничения описаны на странице [/docs](/docs).
+
 Переменные окружения перечислены в `.env.example`. Сайт доступен только администратору, чат в игре открыт всем.
 
 Ключи чата на 7 дней выдаёт Discord-бот: бот целиком лежит в `bot/main.py`. Ключи включаются, когда на сайте и в `.env` бота задан одинаковый `BOT_SECRET` (не короче 32 символов).
