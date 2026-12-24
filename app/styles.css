@@ -270,3 +270,6 @@ a.button { text-decoration: none; color: inherit; }
 .custom-term select { padding: 7px 8px; }
 .danger-text { color: var(--danger); }
 .badge svg { vertical-align: -1px; }
+.plain { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); }
+.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); }

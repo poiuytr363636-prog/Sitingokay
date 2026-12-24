@@ -1806,9 +1806,31 @@ end
 
 key_button.Activated:Connect(activate)
 
+local function search_chats(channel_id, term)
+    local data = perform("searchall", nil, { q = term })
+    if not data then return end
+    local results = data.results or {}
+    if #results == 0 then return notify(channel_id, "По запросу «" .. term .. "» ничего нет.", palette.amber) end
+    notify(channel_id, "Нашлось " .. #results .. " сообщений:", palette.blurple)
+    for index, item in results do
+        if index > 12 then
+            notify(channel_id, "…и ещё " .. (#results - 12) .. ". Уточните запрос.", palette.text_muted)
+            break
+        end
+        notify(channel_id, item.name .. " · " .. item.label .. ": " .. item.text, palette.text)
+    end
+end
+
 local function send_message(channel_id, text)
     if needs_key then return end
     if text == "/verify" then return verify() end
+    if text == "/help" then
+        notify(channel_id, "Команды: /find слово — поиск по чатам, /verify — подтвердить аккаунт через описание профиля Roblox.", palette.blurple)
+        return
+    end
+    local term = text:match("^/find%s+(.+)$")
+    if term then return search_chats(channel_id, term) end
+    if text:sub(1, 1) == "/" then return notify(channel_id, "Неизвестная команда. Список: /help", palette.amber) end
 
     local body = { text = text }
     local path = text:lower():gsub("[?#].*$", "")
