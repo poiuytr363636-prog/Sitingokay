@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Ban, Gavel, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
+import { Ban, Gavel, RefreshCw, Search, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import Moderation, { remaining } from './moderation';
 import { Avatar, CopyButton, Empty, Heading, Notice, request, useResource } from './shared';
 
@@ -49,7 +49,13 @@ export default function Players() {
       {visitors.map((visitor) => <article className="card row" key={`${visitor.ip}-${visitor.playerId}`}>
         {avatars[visitor.playerId] ? <img className="avatar" src={avatars[visitor.playerId]} alt="" /> : <Avatar name={visitor.name} seed={visitor.playerId} />}
         <div className="row-main">
-          <div className="row-title"><strong>{visitor.name || 'Неизвестный'}</strong>{visitor.online && <span className="badge success">онлайн</span>}{visitor.banned && <span className="badge danger">заблокирован</span>}</div>
+          <div className="row-title">
+            <strong>{visitor.name || 'Неизвестный'}</strong>
+            {visitor.online && <span className="badge success">онлайн</span>}
+            {visitor.banned && <span className="badge danger">заблокирован</span>}
+            {visitor.shield && <span className="badge"><ShieldCheck size={12} />защита</span>}
+            {visitor.tamper && <span className="badge danger" title={(visitor.tamper.flags || []).join(', ')}>хук <ShieldAlert size={12} /></span>}
+          </div>
           <span>Roblox ID {visitor.playerId} · {visitor.country || 'страна неизвестна'} · IP {visitor.ip}</span>
           <span className="muted">{new Date(visitor.seenAt).toLocaleString('ru-RU')} · {visitor.device || 'устройство неизвестно'}</span>
           <div className="chips">

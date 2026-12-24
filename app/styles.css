@@ -268,3 +268,5 @@ a.button { text-decoration: none; color: inherit; }
 .custom-term { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .custom-term input { width: 90px; }
 .custom-term select { padding: 7px 8px; }
+.danger-text { color: var(--danger); }
+.badge svg { vertical-align: -1px; }
