@@ -5,9 +5,12 @@ import Admin from './admin-client';
 
 export const dynamic = 'force-dynamic';
 
+const storage = process.env.REDIS_URL
+  ? { REDIS_URL: 1 }
+  : { UPSTASH_REDIS_REST_URL: 1, UPSTASH_REDIS_REST_TOKEN: 1 };
+
 const requirements = {
-  UPSTASH_REDIS_REST_URL: 1,
-  UPSTASH_REDIS_REST_TOKEN: 1,
+  ...storage,
   ADMIN_USERNAME: 1,
   ADMIN_PASSWORD: 16,
   SESSION_SECRET: 32,

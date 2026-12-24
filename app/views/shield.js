@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { RefreshCw, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-react';
+import { KeyRound, RefreshCw, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-react';
 import { Empty, Heading, Notice, request, useResource } from './shared';
 
 const units = ['секунд', 'минут'];
@@ -18,6 +18,35 @@ export default function Shield() {
   const [failure, setFailure] = useState('');
   const [saved, setSaved] = useState('');
   const { data, error, reload } = useResource('/api/admin/shield', 15000);
+  const factor = useResource('/api/admin/twofactor');
+  const [secret, setSecret] = useState('');
+  const [uri, setUri] = useState('');
+  const [code, setCode] = useState('');
+
+  async function second(body) {
+    setFailure('');
+    setSaved('');
+    try {
+      const result = await request('/api/admin/twofactor', 'POST', body);
+      if (body.action === 'begin' && !result.enabled) {
+        setSecret(result.secret);
+        setUri(result.uri);
+      }
+      if (body.action === 'confirm') {
+        setSaved('Двухфакторный вход включён.');
+        setSecret('');
+        setUri('');
+        setCode('');
+      }
+      if (body.action === 'disable') {
+        setSaved('Двухфакторный вход выключен.');
+        setCode('');
+      }
+      await factor.reload();
+    } catch (problem) {
+      setFailure(problem.message);
+    }
+  }
   const [automute, setAutomute] = useState(false);
   const [hours, setHours] = useState(24);
 
@@ -57,6 +86,30 @@ export default function Shield() {
         <li>Клиент ищет подмену HttpService, времени, криптографии и обработчиков `game` и присылает отчёт.</li>
         <li>Старые токены продолжают работать и сами меняются на новые с шифрованием.</li>
       </ul>
+    </section>
+
+    <section className="card">
+      <h2><KeyRound size={16} /> Двухфакторный вход</h2>
+      {!factor.data && <p className="muted">Загрузка…</p>}
+      {factor.data && factor.data.enabled && <>
+        <p>Включён{factor.data.at ? ` с ${new Date(factor.data.at).toLocaleDateString('ru-RU')}` : ''}. При входе сайт спросит код из приложения.</p>
+        <form className="toolbar" onSubmit={(event) => { event.preventDefault(); second({ action: 'disable', code }); }}>
+          <input inputMode="numeric" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} placeholder="Код из приложения" aria-label="Код для отключения" required />
+          <button className="button">Отключить</button>
+        </form>
+      </>}
+      {factor.data && !factor.data.enabled && !secret && <>
+        <p className="muted">Дополнительная защита панели: кроме пароля понадобится код из Google Authenticator, Aegis или 1Password. Ключи помощников работают как раньше.</p>
+        <button className="button primary" onClick={() => second({ action: 'begin' })}>Включить 2FA</button>
+      </>}
+      {secret && <>
+        <p>1. Добавьте ключ в приложение-аутентификатор вручную: <code>{secret}</code></p>
+        <p className="muted">Или откройте ссылку на телефоне: <a href={uri}>otpauth://…</a> (работает, если приложение открывает ссылки).</p>
+        <form className="toolbar" onSubmit={(event) => { event.preventDefault(); second({ action: 'confirm', code }); }}>
+          <input inputMode="numeric" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} placeholder="Код из приложения" aria-label="Код для проверки" required />
+          <button className="button primary">Подтвердить и включить</button>
+        </form>
+      </>}
     </section>
 
     <section className="card">

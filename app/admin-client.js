@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Globe, ShieldCheck, KeyRound, LayoutDashboard, LogOut, MessageSquare, Orbit, UserCog, Users, UsersRound } from 'lucide-react';
+import { Eye, EyeOff, Globe, ScrollText, ShieldCheck, KeyRound, LayoutDashboard, LogOut, MessageSquare, Orbit, UserCog, Users, UsersRound } from 'lucide-react';
 import Snow from './views/snow';
 import WorldMap from './views/map';
 import Shield from './views/shield';
+import Journal from './views/audit';
 import Helpers from './views/helpers';
 import Groups from './views/groups';
 import Keys from './views/keys';
@@ -20,6 +21,7 @@ const sections = [
   { id: 'groups', label: 'Группы', icon: UsersRound, view: Groups, owner: true },
   { id: 'players', label: 'Игроки', icon: Users, view: Players },
   { id: 'shield', label: 'Защита', icon: ShieldCheck, view: Shield },
+  { id: 'audit', label: 'Журнал', icon: ScrollText, view: Journal },
   { id: 'map', label: 'Карта', icon: Globe, view: WorldMap },
   { id: 'keys', label: 'Ключи', icon: KeyRound, view: Keys },
   { id: 'helpers', label: 'Помощники', icon: UserCog, view: Helpers, owner: true },
@@ -43,14 +45,17 @@ function Login() {
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [code, setCode] = useState('');
+  const [need2fa, setNeed2fa] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+      const response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password, code }) });
       const data = await response.json();
+      if (data.need2fa) setNeed2fa(true);
       if (!response.ok) throw new Error(data.error);
       router.refresh();
     } catch (failure) {
@@ -71,6 +76,10 @@ function Login() {
         <input id="password" type={revealed ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
         <button type="button" className="icon-button" onClick={() => setRevealed(!revealed)} aria-label={revealed ? 'Скрыть пароль' : 'Показать пароль'}>{revealed ? <EyeOff size={16} /> : <Eye size={16} />}</button>
       </div>
+      {need2fa && <>
+        <label htmlFor="code">Код из приложения-аутентификатора</label>
+        <input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} placeholder="123456" required />
+      </>}
       <button className="button primary wide" disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
       <Notice text={error} />
     </form>
