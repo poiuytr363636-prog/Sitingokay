@@ -273,3 +273,18 @@ a.button { text-decoration: none; color: inherit; }
 .plain { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); }
 .check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
 .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.docs { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 14px; }
+.docs h1 { margin: 0; font-size: 26px; }
+.docs h2 { margin: 18px 0 0; font-size: 17px; }
+.docs .lead { margin: 0; color: var(--text-dim); }
+.docs pre { margin: 0; padding: 14px 16px; background: var(--rail); border: 1px solid var(--line); border-radius: 10px; overflow: auto; font-size: 12.5px; line-height: 1.5; }
+.docs code { background: var(--rail); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; font-size: 12.5px; }
+.docs pre code { background: none; border: 0; padding: 0; }
+.docs .table { display: grid; gap: 6px; }
+.docs .table-row { display: grid; grid-template-columns: minmax(90px, auto) minmax(120px, auto) 1fr; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 13px; }
+.docs .table-row span.badge { justify-self: start; }
+.docs .table-row:has(.badge) { grid-template-columns: 56px minmax(140px, auto) minmax(80px, auto) 1fr; }
+.docs a { color: var(--accent); }
+@media (max-width: 620px) {
+  .docs .table-row, .docs .table-row:has(.badge) { grid-template-columns: 1fr; gap: 4px; }
+}
