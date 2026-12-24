@@ -971,12 +971,20 @@ local function shield_secret(token)
     return nil
 end
 
-local shield_enc_key, shield_mac_key, shield_key_from = nil, nil, nil
+-- Ключи второй версии: из секрета сессии сначала выводится корневой ключ,
+-- а из него четыре независимых — на строку запроса, тело, подпись и ответ.
+local shield_key_from, shield_key_cache = nil, nil
 local function shield_keys(secret)
-    if shield_key_from == secret then return shield_enc_key, shield_mac_key end
-    shield_enc_key, shield_mac_key = hmac(secret, "orbit-shield-enc"), hmac(secret, "orbit-shield-mac")
+    if shield_key_from == secret then return shield_key_cache end
+    local root = hmac(secret, "orbit-v2-root")
+    shield_key_cache = {
+        query = hmac(root, "orbit-v2-query"),
+        body = hmac(root, "orbit-v2-body"),
+        mac = hmac(root, "orbit-v2-mac"),
+        response = hmac(root, "orbit-v2-response"),
+    }
     shield_key_from = secret
-    return shield_enc_key, shield_mac_key
+    return shield_key_cache
 end
 
 local request_counter = 0
@@ -1039,6 +1047,17 @@ local function shield_flags()
     return list
 end
 
+local function open_response(data, seal)
+    if not seal or type(data) ~= "table" or type(data.r) ~= "string" then return data end
+    local ok, opened = pcall(function()
+        local nonce_two = sha256(seal.key .. "\n" .. seal.nonce_text):sub(1, 12)
+        return decode(chacha(seal.key, nonce_two, 0, base64_decode(data.r)))
+    end)
+    if ok and type(opened) == "table" then return opened end
+    tamper["испорченный ответ сервера"] = true
+    return nil
+end
+
 local function call(path, query, body)
     local parameters = {
         "uid=" .. user_id,
@@ -1053,23 +1072,36 @@ local function call(path, query, body)
     local token = tokens[user_id]
     local headers = { ["Content-Type"] = "application/json", ["X-Aether-Token"] = token or "" }
     local raw = body and http:JSONEncode(body) or nil
+    local url = server_url .. "/" .. path .. "?" .. table.concat(parameters, "&")
+    local seal = nil
     local secret = shield_secret(token)
     if secret then
-        local ok, sealed = pcall(function()
-            local enc_key, mac_key = shield_keys(secret)
+        local ok, packed = pcall(function()
+            local keys = shield_keys(secret)
             local nonce = shield_nonce()
-            local plain = raw or ""
             local nonce_text = base64_encode(nonce)
             local stamp = tostring(os.time())
-            local payload = http:JSONEncode({ e = base64_encode(chacha(enc_key, nonce, 0, plain)) })
-            headers["X-Aether-Shield"] = "1"
+            local sealed_query = base64_encode(chacha(keys.query, nonce, 0, table.concat(parameters, "&")))
+            local sealed_body, wire = "", nil
+            if raw then
+                sealed_body = base64_encode(chacha(keys.body, nonce, 1, raw))
+                wire = http:JSONEncode({ e = sealed_body })
+            end
+            headers["X-Aether-Shield"] = "2"
             headers["X-Aether-Time"] = stamp
             headers["X-Aether-Nonce"] = nonce_text
-            headers["X-Aether-Mac"] = hex(hmac(mac_key, method .. "\n" .. path .. "\n" .. stamp .. "\n" .. nonce_text .. "\n" .. hex(sha256(body and payload or ""))))
-            return body and payload or nil
+            headers["X-Aether-Mac"] = hex(hmac(keys.mac, method .. "\n" .. path .. "\n" .. stamp .. "\n" .. nonce_text .. "\n" .. hex(sha256(sealed_query .. "|" .. sealed_body))))
+            return {
+                url = server_url .. "/" .. path .. "?x=" .. sealed_query,
+                body = wire,
+                nonce_text = nonce_text,
+                key = keys.response,
+            }
         end)
-        if ok then
-            raw = sealed or nil
+        if ok and packed then
+            seal = packed
+            url = packed.url
+            raw = packed.body
         else
             tamper["сбой шифрования"] = true
         end
@@ -1078,13 +1110,13 @@ local function call(path, query, body)
     inspect(request_counter % 15 == 0)
 
     local ok, response = pcall(request_function, {
-        Url = server_url .. "/" .. path .. "?" .. table.concat(parameters, "&"),
+        Url = url,
         Method = method,
         Headers = headers,
         Body = raw,
     })
     if not ok or not response then return nil, nil end
-    local data = decode(response.Body)
+    local data = open_response(decode(response.Body), seal)
 
     if not reported_tamper and next(tamper) ~= nil then
         reported_tamper = true
