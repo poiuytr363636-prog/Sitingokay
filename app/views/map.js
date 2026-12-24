@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Gavel, Globe, RefreshCw, X } from 'lucide-react';
+import { ExternalLink, Gavel, Globe, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import Moderation from './moderation';
 import { Avatar, CopyButton, Empty, Heading, Notice, useResource } from './shared';
 import { land, points } from './world-data';
@@ -37,6 +37,8 @@ function Profile({ player, onClose, onModerate }) {
         {data?.friends != null && <><dt>Друзья</dt><dd>{data.friends}</dd></>}
         {data?.followers != null && <><dt>Подписчики</dt><dd>{data.followers}</dd></>}
         <dt>Страна</dt><dd>{countryName(player.country)}</dd>
+        <dt>Защита</dt><dd>{player.shield ? 'запросы подписаны и зашифрованы' : 'старый клиент, без шифрования'}</dd>
+        {player.tamper && <><dt>Хуки</dt><dd className="danger-text">{(player.tamper.flags || []).join(', ') || 'обнаружены'}</dd></>}
         <dt>IP</dt><dd>{player.ip}</dd>
         <dt>Устройство</dt><dd>{player.device || 'неизвестно'}</dd>
         <dt>Был в чате</dt><dd>{new Date(player.seenAt).toLocaleString('ru-RU')}</dd>
@@ -120,6 +122,8 @@ export default function WorldMap() {
       {shown.map((player) => <button key={player.playerId} className={player.playerId === selected ? 'card player active' : 'card player'} onClick={() => setSelected(player.playerId)}>
         <Face player={player} avatars={avatars} />
         <span className="row-main"><strong>{player.name}</strong><span className="muted">{countryName(player.country)}</span></span>
+        {player.tamper && <span className="badge danger" title="обнаружены хуки"><ShieldAlert size={12} /></span>}
+        {player.shield && !player.tamper && <span className="badge" title="запросы зашифрованы"><ShieldCheck size={12} /></span>}
         {player.online && <span className="live" title="онлайн">●</span>}
       </button>)}
     </div>

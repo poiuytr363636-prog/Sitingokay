@@ -785,6 +785,260 @@ local function store_token(token)
     writefile("Orbit/auth.json", http:JSONEncode(tokens))
 end
 
+local bit = bit32
+local band, bxor, bnot, rshift, rrotate, lrotate = bit.band, bit.bxor, bit.bnot, bit.rshift, bit.rrotate, bit.lrotate
+local byte, char, concat = string.byte, string.char, table.concat
+local MOD = 4294967296
+
+local function add32(...)
+    local sum = 0
+    for index = 1, select("#", ...) do sum = sum + (select(index, ...) or 0) end
+    return sum % MOD
+end
+
+local SHA_K = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+}
+
+local function sha256(message)
+    local bytes = { byte(message, 1, #message) }
+    local length = #bytes
+    bytes[length + 1] = 0x80
+    while #bytes % 64 ~= 56 do bytes[#bytes + 1] = 0 end
+    local high = math.floor(length / 536870912)
+    local low = (length * 8) % MOD
+    for shift = 3, 0, -1 do bytes[#bytes + 1] = math.floor(high / 2 ^ (shift * 8)) % 256 end
+    for shift = 3, 0, -1 do bytes[#bytes + 1] = math.floor(low / 2 ^ (shift * 8)) % 256 end
+
+    local h0, h1, h2, h3 = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
+    local h4, h5, h6, h7 = 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+    local w = {}
+    for chunk = 1, #bytes, 64 do
+        for index = 1, 16 do
+            local offset = chunk + index * 4 - 4
+            w[index] = bytes[offset] * 0x1000000 + bytes[offset + 1] * 0x10000 + bytes[offset + 2] * 0x100 + bytes[offset + 3]
+        end
+        for index = 17, 64 do
+            local x, y = w[index - 15], w[index - 2]
+            local s0 = bxor(rrotate(x, 7), rrotate(x, 18), rshift(x, 3))
+            local s1 = bxor(rrotate(y, 17), rrotate(y, 19), rshift(y, 10))
+            w[index] = add32(w[index - 16], s0, w[index - 7], s1)
+        end
+        local a, b, c, d, e, f, g, h = h0, h1, h2, h3, h4, h5, h6, h7
+        for index = 1, 64 do
+            local S1 = bxor(rrotate(e, 6), rrotate(e, 11), rrotate(e, 25))
+            local ch = bxor(band(e, f), band(bnot(e), g))
+            local temp1 = add32(h, S1, ch, SHA_K[index], w[index])
+            local S0 = bxor(rrotate(a, 2), rrotate(a, 13), rrotate(a, 22))
+            local maj = bxor(band(a, b), band(a, c), band(b, c))
+            local temp2 = add32(S0, maj)
+            h, g, f, e, d, c, b, a = g, f, e, add32(d, temp1), c, b, a, add32(temp1, temp2)
+        end
+        h0, h1, h2, h3 = add32(h0, a), add32(h1, b), add32(h2, c), add32(h3, d)
+        h4, h5, h6, h7 = add32(h4, e), add32(h5, f), add32(h6, g), add32(h7, h)
+    end
+
+    local out = {}
+    for index, value in { h0, h1, h2, h3, h4, h5, h6, h7 } do
+        out[index] = char(math.floor(value / 0x1000000) % 256, math.floor(value / 0x10000) % 256, math.floor(value / 0x100) % 256, value % 256)
+    end
+    return concat(out)
+end
+
+local function hmac(key, message)
+    if #key > 64 then key = sha256(key) end
+    key = key .. string.rep("\0", 64 - #key)
+    local inner, outer = {}, {}
+    for index = 1, 64 do
+        local value = byte(key, index)
+        inner[index] = char(bxor(value, 0x36))
+        outer[index] = char(bxor(value, 0x5c))
+    end
+    return sha256(concat(outer) .. sha256(concat(inner) .. message))
+end
+
+local function chacha(key, nonce, counter, message)
+    local function word(chunk, index)
+        return byte(chunk, index) + byte(chunk, index + 1) * 0x100 + byte(chunk, index + 2) * 0x10000 + byte(chunk, index + 3) * 0x1000000
+    end
+    local state = { 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574 }
+    for index = 0, 7 do state[#state + 1] = word(key, index * 4 + 1) end
+    state[#state + 1] = counter
+    for index = 0, 2 do state[#state + 1] = word(nonce, index * 4 + 1) end
+
+    local function quarter(values, a, b, c, d)
+        values[a] = add32(values[a], values[b]); values[d] = lrotate(bxor(values[d], values[a]), 16)
+        values[c] = add32(values[c], values[d]); values[b] = lrotate(bxor(values[b], values[c]), 12)
+        values[a] = add32(values[a], values[b]); values[d] = lrotate(bxor(values[d], values[a]), 8)
+        values[c] = add32(values[c], values[d]); values[b] = lrotate(bxor(values[b], values[c]), 7)
+    end
+
+    local function scramble(values)
+        for _ = 1, 10 do
+            quarter(values, 1, 5, 9, 13)
+            quarter(values, 2, 6, 10, 14)
+            quarter(values, 3, 7, 11, 15)
+            quarter(values, 4, 8, 12, 16)
+            quarter(values, 1, 6, 11, 16)
+            quarter(values, 2, 7, 12, 13)
+            quarter(values, 3, 8, 9, 14)
+            quarter(values, 4, 5, 10, 15)
+        end
+    end
+
+    local working = {}
+    for index = 1, 16 do working[index] = state[index] end
+    local blocks, offset = {}, 1
+    while offset <= #message do
+        scramble(working)
+        local keystream = {}
+        for index = 1, 16 do
+            local value = add32(working[index], state[index])
+            keystream[index] = char(value % 256, math.floor(value / 0x100) % 256, math.floor(value / 0x10000) % 256, math.floor(value / 0x1000000) % 256)
+        end
+        local stream = concat(keystream)
+        local slice = message:sub(offset, offset + 63)
+        local output = {}
+        for index = 1, #slice do output[index] = char(bxor(byte(slice, index), byte(stream, index))) end
+        blocks[#blocks + 1] = concat(output)
+        offset = offset + 64
+        state[13] = add32(state[13], 1)
+        for index = 1, 16 do working[index] = state[index] end
+    end
+    return concat(blocks)
+end
+
+local ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+local function base64_encode(value)
+    local out, buffer, bits = {}, 0, 0
+    for index = 1, #value do
+        buffer = buffer * 256 + byte(value, index)
+        bits = bits + 8
+        while bits >= 6 do
+            bits = bits - 6
+            out[#out + 1] = ALPHABET:sub(math.floor(buffer / 2 ^ bits) % 64 + 1, math.floor(buffer / 2 ^ bits) % 64 + 1)
+        end
+        buffer = buffer % 2 ^ bits
+    end
+    if bits > 0 then
+        local symbol = math.floor(buffer * 2 ^ (6 - bits)) % 64 + 1
+        out[#out + 1] = ALPHABET:sub(symbol, symbol)
+    end
+    return concat(out)
+end
+
+local function base64_decode(value)
+    local out, buffer, bits = {}, 0, 0
+    for index = 1, #value do
+        local symbol = ALPHABET:find(value:sub(index, index), 1, true)
+        if symbol then
+            buffer = buffer * 64 + (symbol - 1)
+            bits = bits + 6
+            if bits >= 8 then
+                bits = bits - 8
+                out[#out + 1] = char(math.floor(buffer / 2 ^ bits) % 256)
+                buffer = buffer % 2 ^ bits
+            end
+        end
+    end
+    return concat(out)
+end
+
+local function hex(value)
+    return (value:gsub(".", function(character) return string.format("%02x", byte(character)) end))
+end
+
+-- Orbit Shield: запросы игрока подписываются HMAC-SHA256 и шифруются ChaCha20,
+-- сервер принимает только свежие запросы с верной подписью и без повторов.
+local shield_probe = {
+    sha = "b17c9309b82bb851403daa89e99e681a6221026e7e40e76b31f44257226081f9",
+    mac = "17bf586a71e20202bb1a5cabd81d61caca78c259a3879c9a744b52b1b374df94",
+    chacha = "7f489378b5a637f55847e7d15010b0f5f7b4",
+}
+
+local function shield_secret(token)
+    if type(token) ~= "string" then return nil end
+    local secret = token:match("^[^%.]+%.([%w%-_]+)$")
+    if secret and #secret >= 32 then return secret end
+    return nil
+end
+
+local shield_enc_key, shield_mac_key, shield_key_from = nil, nil, nil
+local function shield_keys(secret)
+    if shield_key_from == secret then return shield_enc_key, shield_mac_key end
+    shield_enc_key, shield_mac_key = hmac(secret, "orbit-shield-enc"), hmac(secret, "orbit-shield-mac")
+    shield_key_from = secret
+    return shield_enc_key, shield_mac_key
+end
+
+local request_counter = 0
+local function shield_nonce()
+    request_counter += 1
+    local seed = ""
+    local ok, guid = pcall(function() return http:GenerateGUID(false) end)
+    seed = tostring(ok and guid or "") .. tostring(request_counter) .. tostring(os.time()) .. tostring(os.clock())
+    return sha256(seed):sub(1, 12)
+end
+
+local tamper = {}
+local reported_tamper = false
+
+local function source_of(fn)
+    if type(debug) ~= "table" or type(debug.info) ~= "function" then return "" end
+    local ok, value = pcall(debug.info, fn, "s")
+    return ok and type(value) == "string" and value or ""
+end
+
+local watch = {
+    request = source_of(http.RequestAsync),
+    encode = source_of(http.JSONEncode),
+    decode = source_of(http.JSONDecode),
+    time = source_of(os.time),
+    crypt = source_of(sha256),
+}
+local function metafn(name)
+    local ok, value = pcall(function()
+        local meta = getmetatable(game)
+        return type(meta) == "table" and rawget(meta, name) or nil
+    end)
+    return ok and source_of(value) or ""
+end
+watch.namecall, watch.index = metafn("__namecall"), metafn("__index")
+
+local function inspect(full)
+    if source_of(http.RequestAsync) ~= watch.request then tamper["подмена HttpService"] = true end
+    if source_of(http.JSONEncode) ~= watch.encode then tamper["подмена кодирования JSON"] = true end
+    if source_of(http.JSONDecode) ~= watch.decode then tamper["подмена разбора JSON"] = true end
+    if source_of(os.time) ~= watch.time then tamper["подмена времени"] = true end
+    if source_of(sha256) ~= watch.crypt then tamper["подмена криптографии"] = true end
+    if metafn("__namecall") ~= watch.namecall then tamper["хук вызовов Roblox"] = true end
+    if metafn("__index") ~= watch.index then tamper["хук обращения к Roblox"] = true end
+    if not full then return end
+    local verified = pcall(function()
+        if hex(sha256("orbit-shield")) ~= shield_probe.sha then error("sha") end
+        if hex(hmac("orbit-key", "orbit-message")) ~= shield_probe.mac then error("mac") end
+        local key, nonce = "", ""
+        for index = 0, 31 do key ..= string.char(index) end
+        for index = 0, 11 do nonce ..= string.char(index) end
+        if hex(chacha(key, nonce, 0, "orbit-chacha-probe")) ~= shield_probe.chacha then error("chacha") end
+    end)
+    if not verified then tamper["сломанные шифры"] = true end
+end
+
+local function shield_flags()
+    local list = {}
+    for name in tamper do list[#list + 1] = name end
+    return list
+end
+
 local function call(path, query, body)
     local parameters = {
         "uid=" .. user_id,
@@ -795,15 +1049,58 @@ local function call(path, query, body)
         table.insert(parameters, key .. "=" .. http:UrlEncode(tostring(value)))
     end
 
+    local method = body and "POST" or "GET"
+    local token = tokens[user_id]
+    local headers = { ["Content-Type"] = "application/json", ["X-Aether-Token"] = token or "" }
+    local raw = body and http:JSONEncode(body) or nil
+    local secret = shield_secret(token)
+    if secret then
+        local ok, sealed = pcall(function()
+            local enc_key, mac_key = shield_keys(secret)
+            local nonce = shield_nonce()
+            local plain = raw or ""
+            local nonce_text = base64_encode(nonce)
+            local stamp = tostring(os.time())
+            local payload = http:JSONEncode({ e = base64_encode(chacha(enc_key, nonce, 0, plain)) })
+            headers["X-Aether-Shield"] = "1"
+            headers["X-Aether-Time"] = stamp
+            headers["X-Aether-Nonce"] = nonce_text
+            headers["X-Aether-Mac"] = hex(hmac(mac_key, method .. "\n" .. path .. "\n" .. stamp .. "\n" .. nonce_text .. "\n" .. hex(sha256(body and payload or ""))))
+            return body and payload or nil
+        end)
+        if ok then
+            raw = sealed or nil
+        else
+            tamper["сбой шифрования"] = true
+        end
+    end
+
+    inspect(request_counter % 15 == 0)
+
     local ok, response = pcall(request_function, {
         Url = server_url .. "/" .. path .. "?" .. table.concat(parameters, "&"),
-        Method = body and "POST" or "GET",
-        Headers = { ["Content-Type"] = "application/json", ["X-Aether-Token"] = tokens[user_id] or "" },
-        Body = body and http:JSONEncode(body) or nil,
+        Method = method,
+        Headers = headers,
+        Body = raw,
     })
     if not ok or not response then return nil, nil end
-    return decode(response.Body), response
+    local data = decode(response.Body)
+
+    if not reported_tamper and next(tamper) ~= nil then
+        reported_tamper = true
+        pcall(function() call("shield/report", nil, { flags = shield_flags() }) end)
+    end
+    return data, response
 end
+
+local function upgrade_shield()
+    local token = tokens[user_id]
+    if type(token) ~= "string" or token == "" or shield_secret(token) then return end
+    local data = call("auth/shield", nil, {})
+    if data and data.token then store_token(data.token) end
+end
+
+upgrade_shield()
 
 local key_screen = create("Frame", chat.main, {
     BackgroundColor3 = palette.panel,
